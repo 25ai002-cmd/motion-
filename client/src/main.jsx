@@ -349,6 +349,11 @@ function CalendarSection() {
   );
 }
 
+function localTodayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function getIstParts() {
   const now = new Date();
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false });
@@ -751,7 +756,7 @@ function List({ name }) {
                   name={k}
                   type={type}
                   step="0.01"
-                  defaultValue={edit ? value(edit, k) : ''}
+                  defaultValue={edit ? value(edit, k) : type === 'date' ? localTodayIso() : ''}
                   required={['amount', 'date', 'title'].includes(k)}
                 />
               )}
