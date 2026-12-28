@@ -127,10 +127,10 @@ function Auth() {
         </div>
         <p className="hero-fade mt-8 text-xs text-slate-400">Secured with Google sign-in. INR, Asia/Kolkata.</p>
       </div>
-      <div className="preview relative hidden [perspective:900px] lg:block" aria-hidden="true">
-        <div className="preview-float mx-auto max-w-md rounded-2xl border border-slate-200 bg-white/80 p-8 shadow-2xl">
+      <div className="preview relative [perspective:900px]" aria-hidden="true">
+        <div className="preview-float mx-auto max-w-md rounded-2xl border border-slate-200/80 bg-white/85 p-6 shadow-2xl backdrop-blur-sm sm:p-8">
           <p className="text-sm text-slate-500">Cash flow</p>
-          <div className="mt-6 flex h-48 items-end gap-3">
+          <div className="mt-5 flex h-36 items-end gap-2.5 sm:mt-6 sm:h-48 sm:gap-3">
             {[35, 55, 42, 70, 52, 84, 66, 95].map((h, i) => <span key={i} className="pbar flex-1 rounded-t bg-gradient-to-t from-[#0E5E5B]/20 to-[#0E5E5B]" style={{ height: `${h}%` }} />)}
           </div>
           <div className="mt-6 space-y-3 border-t border-slate-200 pt-6">{[75, 50].map((w) => <div key={w} className="h-2 rounded bg-slate-200" style={{ width: `${w}%` }} />)}</div>
@@ -801,7 +801,7 @@ function CommandPalette({ onClose }) {
   );
 }
 
-function SmartSavingsPanel({ d, run, editingSavings, setEditingSavings }) {
+function SmartSavingsPanel({ d, run, editingSavings, setEditingSavings, compact = false }) {
   const { monthName } = getIstParts();
   const sv = d.savings ?? {
     totalIncome: Number(d.income ?? 0),
@@ -856,27 +856,27 @@ function SmartSavingsPanel({ d, run, editingSavings, setEditingSavings }) {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">Monthly income</p>
+      <div className={`grid grid-cols-2 gap-3 ${compact ? 'sm:grid-cols-3 lg:grid-cols-2' : 'sm:grid-cols-3 lg:grid-cols-5'}`}>
+        <div className="min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+          <p className="text-[11px] font-semibold uppercase leading-tight tracking-[0.04em] text-slate-500">Monthly income</p>
           <p className="mt-1 font-mono text-base font-bold tabular-nums text-[#0E5E5B]">{inr(sv.totalIncome)}</p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">Total expenses</p>
+        <div className="min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+          <p className="text-[11px] font-semibold uppercase leading-tight tracking-[0.04em] text-slate-500">Total expenses</p>
           <p className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">{inr(sv.totalExpenses)}</p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">Protected goal</p>
+        <div className="min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+          <p className="text-[11px] font-semibold uppercase leading-tight tracking-[0.04em] text-slate-500">Protected goal</p>
           <p className="mt-1 font-mono text-base font-bold tabular-nums text-[#b45309]">{inr(sv.savingsTarget)}</p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">Projected savings</p>
+        <div className="min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+          <p className="text-[11px] font-semibold uppercase leading-tight tracking-[0.04em] text-slate-500">Projected savings</p>
           <p className={`mt-1 font-mono text-base font-bold tabular-nums ${sv.savingsProtected ? 'text-[#0E5E5B]' : 'text-rose-600'}`}>
             {sv.projectedSavings < 0 ? '−' : ''}{inr(Math.abs(sv.projectedSavings))}
           </p>
         </div>
-        <div className="col-span-2 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 sm:col-span-1">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">Remaining budget</p>
+        <div className={`min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 ${compact ? 'col-span-2 sm:col-span-1 lg:col-span-2' : 'col-span-2 sm:col-span-1'}`}>
+          <p className="text-[11px] font-semibold uppercase leading-tight tracking-[0.04em] text-slate-500">Remaining budget</p>
           <p className={`mt-1 font-mono text-base font-bold tabular-nums ${sv.remainingBudget >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
             {sv.remainingBudget < 0 ? '−' : ''}{inr(Math.abs(sv.remainingBudget))}
           </p>
@@ -1177,7 +1177,7 @@ function TodayView({ onQuickAdd, refreshKey }) {
 
       {/* Desktop Detail Pane */}
       <div className="space-y-5 lg:col-span-5">
-        <SmartSavingsPanel d={d} run={run} editingSavings={editingSavings} setEditingSavings={setEditingSavings} />
+        <SmartSavingsPanel d={d} run={run} editingSavings={editingSavings} setEditingSavings={setEditingSavings} compact />
         <div className="panel space-y-3">
           <div className="flex items-center justify-between">
             <div>
