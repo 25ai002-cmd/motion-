@@ -1247,6 +1247,48 @@ function TodayView({ onQuickAdd, refreshKey }) {
   );
 }
 
+function AiCoachCard() {
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function loadAi() {
+    setBusy(true);
+    setErr('');
+    try {
+      setRes(await api('/ai/insights', 'POST', {}));
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="panel space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">AI Financial Coach</h2>
+          <p className="text-xs text-slate-500">Optional server-side analysis using anonymized monthly totals only.</p>
+        </div>
+        <button type="button" onClick={loadAi} disabled={busy} className="btn-secondary !min-h-[34px] !px-3 !py-1 text-xs">
+          {busy ? 'Analyzing…' : 'Get AI insights'}
+        </button>
+      </div>
+      {err && <p role="alert" className="text-xs text-rose-600">{err}</p>}
+      {res && !res.enabled && (
+        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">{res.message}</p>
+      )}
+      {res?.enabled && res.fallback && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">{res.message}</p>
+      )}
+      {res?.summary && (
+        <div className="whitespace-pre-line rounded-xl border border-[#0E5E5B]/20 bg-[#0E5E5B]/5 p-3 text-xs leading-relaxed text-slate-800">
+          {res.summary}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MoneyView({ refreshKey }) {
   const [tab, setTab] = useState('overview');
   const { data: d, error, run } = useData(`/dashboard?r=${refreshKey}`);
@@ -1276,6 +1318,7 @@ function MoneyView({ refreshKey }) {
         !d ? <Status error={error} /> : (
           <div className="space-y-5">
             <SmartSavingsPanel d={d} run={run} editingSavings={editingSavings} setEditingSavings={setEditingSavings} />
+            <AiCoachCard />
             <div className="panel">
               <div className="mb-4">
                 <h2 className="text-base font-semibold text-slate-900">Spending by category</h2>

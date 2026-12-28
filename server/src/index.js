@@ -7,20 +7,29 @@ import { z } from 'zod';
 import { PrismaClient } from '@prisma/client';
 import { today, monthRange, streak, INCOME_CATEGORIES, computeFinancialMetrics, evaluateSmartAlerts } from './lib.js';
 
-export function createApp() {
-const { JWT_SECRET, FRONTEND_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
+export function createApp(injectedDb) {
+const { JWT_SECRET, FRONTEND_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GEMINI_API_KEY } = process.env;
 if (!JWT_SECRET || !FRONTEND_URL) throw new Error('Set JWT_SECRET and FRONTEND_URL');
 const frontendOrigin = FRONTEND_URL.replace(/\/$/, '');
 const defaultCategories = ['Food', 'Travel', 'Education', 'Bills', 'Shopping', 'Health', 'Fun', 'Other'];
 BigInt.prototype.toJSON = function () { return Number(this); };
 const dbUrl = process.env.NETLIFY_DB_URL || process.env.DATABASE_URL;
-const db = new PrismaClient(dbUrl ? { datasources: { db: { url: dbUrl } } } : undefined);
+const db = injectedDb || new PrismaClient(dbUrl ? { datasources: { db: { url: dbUrl } } } : undefined);
 const app = express();
 app.set('trust proxy', 1);
 app.use(helmet(), cors({ origin: frontendOrigin }), express.json({ limit: '50kb' }));
 app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false }));
+app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false }));
+const aiLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 15, standardHeaders: true, legacyHeaders: false });
 const fail = (status, message) => Object.assign(new Error(message), { status });
-app.get('/api/health', async (req, res) => { await db.$queryRaw`SELECT 1`; res.json({ ok: true }); });
+app.get('/api/health', async (req, res) => {
+  try {
+    await db.$queryRaw`SELECT 1`;
+    res.json({ ok: true, database: 'connected' });
+  } catch {
+    res.status(503).json({ ok: false, database: 'unavailable' });
+  }
+});
 
 const token = (u) => ({ token: jwt.sign({ sub: u.id }, JWT_SECRET, { expiresIn: '1d' }), name: u.name });
 const googleRedirectUri = (req) => `${req.protocol}://${req.get('host')}/api/auth/google/callback`;
@@ -338,19 +347,58 @@ app.get('/api/calendar', async (req, res) => {
   const totals = series.reduce((a, b) => ({ spent: a.spent + b.spent, income: a.income + b.income, habits: a.habits + b.habits, tasks: a.tasks + b.tasks }), { spent: 0, income: 0, habits: 0, tasks: 0 });
   res.json({ period, label, start: start.toISOString().slice(0, 10), firstWeekday: (start.getUTCDay() + 6) % 7, series, totals: { ...totals, net: totals.income - totals.spent } });
 });
+app.post('/api/ai/insights', aiLimiter, async (req, res) => {
+  const { question } = z.object({ question: z.string().trim().max(200).optional() }).parse(req.body ?? {});
+  if (!GEMINI_API_KEY) {
+    return res.json({ enabled: false, summary: null, message: 'AI insights are disabled (GEMINI_API_KEY not configured on server).' });
+  }
+  const month = today().slice(0, 7);
+  const { metrics } = await syncMonthlyPeriod(req.userId, month, month);
+  const prompt = [
+    'You are a concise personal finance coach for an Indian user (INR). Give 2-3 practical bullet tips based ONLY on these anonymized monthly totals:',
+    `Monthly Income: ₹${(metrics.totalIncome / 100).toFixed(0)}`,
+    `Monthly Expenses: ₹${(metrics.totalExpenses / 100).toFixed(0)}`,
+    `Protected Savings Goal: ₹${(metrics.savingsTarget / 100).toFixed(0)}`,
+    `Projected Savings: ₹${(metrics.projectedSavings / 100).toFixed(0)}`,
+    `Remaining Spending Budget: ₹${(metrics.remainingBudget / 100).toFixed(0)}`,
+    question ? `User question: ${question}` : '',
+  ].filter(Boolean).join('\n');
+  try {
+    const aiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+    });
+    if (!aiRes.ok) throw new Error(`AI provider returned ${aiRes.status}`);
+    const data = await aiRes.json();
+    const summary = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    if (!summary) throw new Error('Empty AI response');
+    res.json({ enabled: true, summary });
+  } catch {
+    res.json({ enabled: true, fallback: true, summary: null, message: 'AI insights are temporarily unavailable. Please try again shortly.' });
+  }
+});
 app.get('/api/export', async (req, res) => {
-  const { passwordHash, ...data } = await db.user.findUnique({ where: { id: req.userId }, include: { categories: true, expenses: true, incomes: true, budgets: true, tasks: true, goals: true, habits: { include: { logs: true } } } });
+  const user = await db.user.findUnique({ where: { id: req.userId }, include: { categories: true, expenses: true, incomes: true, budgets: true, savingsGoals: true, monthlySummaries: true, tasks: true, goals: true, habits: { include: { logs: true } } } });
+  if (!user) throw fail(404, 'User not found');
+  const { passwordHash, ...data } = user;
   res.json(data);
 });
 app.delete('/api/account', async (req, res) => { await db.user.delete({ where: { id: req.userId } }); res.json({ ok: true }); });
 app.use((err, req, res, next) => {
   if (err instanceof z.ZodError) return res.status(400).json({ error: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', ') });
   if (err.code === 'P2002') return res.status(409).json({ error: 'That already exists' });
-  if (!err.status) console.error(err);
+  if (!err.status) console.error(JSON.stringify({ level: 'error', method: req.method, path: req.path, message: err.message }));
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong' });
 });
+app.locals.db = db;
 return app;
 }
-if (!process.env.NETLIFY && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
-  createApp().listen(process.env.PORT || 4000);
+if (!process.env.NETLIFY && !process.env.AWS_LAMBDA_FUNCTION_NAME && !process.env.NODE_TEST_CONTEXT) {
+  const app = createApp();
+  const server = app.listen(process.env.PORT || 4000);
+  const shutdown = () => server.close(async () => { await app.locals.db?.$disconnect(); process.exit(0); });
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
