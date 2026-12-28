@@ -1247,45 +1247,110 @@ function TodayView({ onQuickAdd, refreshKey }) {
   );
 }
 
-function AiCoachCard() {
-  const [res, setRes] = useState(null);
+function AiHelpChatbot() {
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  async function loadAi() {
+  const [msgs, setMsgs] = useState([
+    { role: 'bot', text: 'Hi! Ask me anything about your monthly budget, savings goal, or how to use LifeSync.' },
+  ]);
+  const endRef = useRef(null);
+
+  useEffect(() => {
+    if (open) endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [msgs, open]);
+
+  async function ask(text) {
+    const q = (text ?? input).trim();
+    if (!q || busy) return;
+    setInput('');
+    setMsgs((m) => [...m, { role: 'user', text: q }]);
     setBusy(true);
-    setErr('');
     try {
-      setRes(await api('/ai/insights', 'POST', {}));
+      const res = await api('/ai/insights', 'POST', { question: q });
+      const reply = res.summary || res.message || 'No response available.';
+      setMsgs((m) => [...m, { role: 'bot', text: reply }]);
     } catch (e) {
-      setErr(e.message);
+      setMsgs((m) => [...m, { role: 'bot', text: e.message || 'Could not reach AI assistant.' }]);
     } finally {
       setBusy(false);
     }
   }
+
   return (
-    <div className="panel space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">AI Financial Coach</h2>
-          <p className="text-xs text-slate-500">Optional server-side analysis using anonymized monthly totals only.</p>
+    <>
+      {open && (
+        <div
+          className="fixed right-4 bottom-36 z-40 flex h-[420px] max-h-[70vh] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl md:right-6 md:bottom-22"
+          role="dialog"
+          aria-label="LifeSync AI Help"
+        >
+          <div className="flex items-center justify-between bg-[#0E5E5B] px-4 py-3 text-white">
+            <div>
+              <p className="text-sm font-semibold">LifeSync AI Help</p>
+              <p className="text-[11px] opacity-80">Budget insights & app guide</p>
+            </div>
+            <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-2 py-1 text-xs hover:bg-white/15" aria-label="Close chat">
+              ✕
+            </button>
+          </div>
+          <div className="flex-1 space-y-2.5 overflow-y-auto p-3 text-xs">
+            {msgs.map((m, i) => (
+              <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3 py-2 leading-relaxed ${
+                  m.role === 'user' ? 'bg-[#0E5E5B] text-white' : 'bg-slate-100 text-slate-800'
+                }`}>
+                  {m.text}
+                </div>
+              </div>
+            ))}
+            {busy && (
+              <div className="flex justify-start">
+                <div className="rounded-2xl bg-slate-100 px-3 py-2 text-slate-500">Thinking…</div>
+              </div>
+            )}
+            <div ref={endRef} />
+          </div>
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto border-t border-slate-100 px-3 py-2">
+            {['How is my budget?', 'How to export PDF?', 'Savings tips'].map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => ask(chip)}
+                className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-[#0E5E5B]/40 hover:text-[#0E5E5B]"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+          <form
+            onSubmit={(e) => { e.preventDefault(); ask(); }}
+            className="flex items-center gap-2 border-t border-slate-200 p-2.5"
+          >
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask anything…"
+              className="!py-2 !text-base sm:!text-xs"
+            />
+            <button type="submit" disabled={busy || !input.trim()} className="btn-primary !min-h-[38px] shrink-0 !px-3 !py-1.5 text-xs">
+              Send
+            </button>
+          </form>
         </div>
-        <button type="button" onClick={loadAi} disabled={busy} className="btn-secondary !min-h-[34px] !px-3 !py-1 text-xs">
-          {busy ? 'Analyzing…' : 'Get AI insights'}
-        </button>
-      </div>
-      {err && <p role="alert" className="text-xs text-rose-600">{err}</p>}
-      {res && !res.enabled && (
-        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">{res.message}</p>
       )}
-      {res?.enabled && res.fallback && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">{res.message}</p>
-      )}
-      {res?.summary && (
-        <div className="whitespace-pre-line rounded-xl border border-[#0E5E5B]/20 bg-[#0E5E5B]/5 p-3 text-xs leading-relaxed text-slate-800">
-          {res.summary}
-        </div>
-      )}
-    </div>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Open AI Help"
+        className="fixed right-4 bottom-20 z-40 flex h-12 touch-manipulation items-center gap-2 rounded-full bg-[#0E5E5B] px-4 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-105 active:scale-95 md:right-6 md:bottom-6"
+      >
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+        <span>{open ? 'Close' : 'AI Help'}</span>
+      </button>
+    </>
   );
 }
 
@@ -1318,7 +1383,6 @@ function MoneyView({ refreshKey }) {
         !d ? <Status error={error} /> : (
           <div className="space-y-5">
             <SmartSavingsPanel d={d} run={run} editingSavings={editingSavings} setEditingSavings={setEditingSavings} />
-            <AiCoachCard />
             <div className="panel">
               <div className="mb-4">
                 <h2 className="text-base font-semibold text-slate-900">Spending by category</h2>
@@ -1645,6 +1709,68 @@ function Settings() {
       setError(e.message);
     }
   }
+  async function downloadPdf() {
+    try {
+      setError('');
+      const d = await api('/export');
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const catMap = Object.fromEntries((d.categories ?? []).map((c) => [c.id, c.name]));
+      const totalInc = (d.incomes ?? []).reduce((n, i) => n + Number(i.amount), 0);
+      const totalExp = (d.expenses ?? []).reduce((n, e) => n + Number(e.amount), 0);
+      const table = (title, cols, rows) =>
+        rows.length === 0
+          ? ''
+          : `<h2>${esc(title)}</h2><table><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows
+              .map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`)
+              .join('')}</tbody></table>`;
+
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>LifeSync Report</title>
+        <style>
+          body{font-family:system-ui,-apple-system,sans-serif;color:#18202a;margin:28px;font-size:12px;line-height:1.45}
+          h1{font-size:20px;margin:0 0 4px} .meta{color:#5e6875;margin-bottom:18px}
+          .cards{display:flex;gap:12px;margin-bottom:20px}
+          .card{flex:1;border:1px solid #dde2e8;border-radius:10px;padding:10px 12px}
+          .card small{display:block;font-size:10px;text-transform:uppercase;color:#5e6875}
+          .card b{font-size:15px}
+          h2{font-size:13px;margin:18px 0 6px;color:#0e5e5b;border-bottom:1px solid #dde2e8;padding-bottom:4px}
+          table{width:100%;border-collapse:collapse;margin-bottom:12px}
+          th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #eef1f4}
+          th{font-size:10px;text-transform:uppercase;color:#5e6875}
+          @media print { body{margin:14px} }
+        </style></head><body>
+        <h1>LifeSync — Financial & Activity Report</h1>
+        <div class="meta">${esc(d.name || '')} (${esc(d.email || '')}) · Exported ${esc(localTodayIso())} · INR · Asia/Kolkata</div>
+        <div class="cards">
+          <div class="card"><small>Total Income</small><b>${esc(inr(totalInc))}</b></div>
+          <div class="card"><small>Total Expenses</small><b>${esc(inr(totalExp))}</b></div>
+          <div class="card"><small>Net Balance</small><b>${esc((totalInc - totalExp < 0 ? '-' : '') + inr(Math.abs(totalInc - totalExp)))}</b></div>
+        </div>
+        ${table('Monthly Financial Summaries', ['Month', 'Income', 'Expenses', 'Savings Goal', 'Projected Savings'], (d.monthlySummaries ?? []).map((m) => [m.month, inr(m.totalIncome), inr(m.totalExpenses), inr(m.savingsTarget), inr(m.projectedSavings)]))}
+        ${table('Expenses', ['Date', 'Category', 'Note', 'Amount'], (d.expenses ?? []).map((e) => [e.date?.slice(0, 10) ?? '', catMap[e.categoryId] ?? 'Other', e.note || '-', inr(e.amount)]))}
+        ${table('Income', ['Date', 'Category', 'Note', 'Amount'], (d.incomes ?? []).map((i) => [i.date?.slice(0, 10) ?? '', i.category || 'Salary', i.note || '-', inr(i.amount)]))}
+        ${table('Tasks', ['Title', 'Priority', 'Due Date', 'Status'], (d.tasks ?? []).map((t) => [t.title, t.priority, t.due?.slice(0, 10) ?? '-', t.done ? 'Done' : 'Open']))}
+        ${table('Goals', ['Title', 'Progress', 'Deadline'], (d.goals ?? []).map((g) => [g.title, `${g.progress}%`, g.deadline?.slice(0, 10) ?? '-']))}
+        ${table('Habits', ['Title', 'Total Check-ins'], (d.habits ?? []).map((h) => [h.title, String((h.logs ?? []).length)]))}
+        </body></html>`;
+
+      const frame = document.createElement('iframe');
+      frame.style.position = 'fixed';
+      frame.style.right = '0';
+      frame.style.bottom = '0';
+      frame.style.width = '0';
+      frame.style.height = '0';
+      frame.style.border = '0';
+      document.body.appendChild(frame);
+      frame.contentDocument.open();
+      frame.contentDocument.write(html);
+      frame.contentDocument.close();
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+      setTimeout(() => frame.remove(), 2000);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
   const remove = () =>
     api('/account', 'DELETE').then(() => {
       sessionStorage.clear();
@@ -1686,7 +1812,10 @@ function Settings() {
           <h2 className="text-sm font-semibold text-slate-900">Export data</h2>
           <p className="text-xs text-slate-500">Currency: INR · Timezone: Asia/Kolkata</p>
         </div>
-        <button className="btn-secondary" onClick={download}>Download JSON</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-primary" onClick={downloadPdf}>Download PDF</button>
+          <button type="button" className="btn-secondary" onClick={download}>Download JSON</button>
+        </div>
       </div>
       <div className="panel flex flex-wrap items-center justify-between gap-4 border-rose-200/70">
         <div>
@@ -1914,6 +2043,7 @@ function AppShell() {
           onClose={() => setPalOpen(false)}
         />
       )}
+      <AiHelpChatbot />
     </div>
   );
 }

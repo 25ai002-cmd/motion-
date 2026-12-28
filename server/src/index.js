@@ -355,14 +355,17 @@ app.post('/api/ai/insights', aiLimiter, async (req, res) => {
   const month = today().slice(0, 7);
   const { metrics } = await syncMonthlyPeriod(req.userId, month, month);
   const prompt = [
-    'You are a concise personal finance coach for an Indian user (INR). Give 2-3 practical bullet tips based ONLY on these anonymized monthly totals:',
+    'You are the LifeSync Help & Personal Finance AI Assistant for an Indian user (INR, Asia/Kolkata).',
+    'App guide: Today tab shows Safe to Spend, quick chips, and unified timeline; "+" button adds expenses/income/tasks/habits; Money tab manages Smart Savings Threshold (alerts at 70%, 85%, 100%, and savings risk) and expenses/income; Plan tab manages Tasks, Goals, Habits, Calendar; Me -> Settings has Light/Dark/Warm themes and PDF/JSON export; Top search bar searches by name or date.',
+    'User anonymized monthly summary:',
     `Monthly Income: ₹${(metrics.totalIncome / 100).toFixed(0)}`,
     `Monthly Expenses: ₹${(metrics.totalExpenses / 100).toFixed(0)}`,
     `Protected Savings Goal: ₹${(metrics.savingsTarget / 100).toFixed(0)}`,
     `Projected Savings: ₹${(metrics.projectedSavings / 100).toFixed(0)}`,
     `Remaining Spending Budget: ₹${(metrics.remainingBudget / 100).toFixed(0)}`,
-    question ? `User question: ${question}` : '',
-  ].filter(Boolean).join('\n');
+    question ? `User question: ${question}` : 'Give 2-3 concise, practical insights based on their monthly summary.',
+    'Reply concisely in plain text or short bullets.',
+  ].join('\n');
   const aiModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   try {
     const aiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(aiModel)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
