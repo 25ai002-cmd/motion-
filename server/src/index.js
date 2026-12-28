@@ -363,8 +363,9 @@ app.post('/api/ai/insights', aiLimiter, async (req, res) => {
     `Remaining Spending Budget: ₹${(metrics.remainingBudget / 100).toFixed(0)}`,
     question ? `User question: ${question}` : '',
   ].filter(Boolean).join('\n');
+  const aiModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   try {
-    const aiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
+    const aiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(aiModel)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(8000),

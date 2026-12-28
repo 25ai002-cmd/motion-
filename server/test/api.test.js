@@ -150,6 +150,7 @@ function makeMockDb() {
 }
 
 test('API integration: auth, CRUD, savings alerts, IDOR isolation, AI disabled, and health', async () => {
+  process.env.GEMINI_API_KEY = '';
   const db = makeMockDb();
   const app = createApp(db);
   const server = app.listen(0);
