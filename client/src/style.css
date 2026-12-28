@@ -29,7 +29,8 @@
   --color-amber-700: #b45309;
 }
 
-:root {
+:root,
+[data-theme="light"] {
   color-scheme: light;
   --bg: #eef1f4;
   --surface: #ffffff;
@@ -39,6 +40,62 @@
   --accent: #e39b2f;
   --line: rgba(24, 32, 42, 0.09);
   --soft: rgba(14, 94, 91, 0.08);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f11;
+  --surface: #17171a;
+  --ink: #f2efe9;
+  --muted: #98958e;
+  --primary: #0e5e5b;
+  --accent: #f0be4a;
+  --line: rgba(242, 239, 233, 0.1);
+  --soft: rgba(86, 201, 142, 0.12);
+  --color-white: #17171a;
+  --color-slate-50: #0f0f11;
+  --color-slate-100: #212125;
+  --color-slate-200: #2c2c31;
+  --color-slate-300: #414148;
+  --color-slate-400: #77757c;
+  --color-slate-500: #98958e;
+  --color-slate-600: #b6b2aa;
+  --color-slate-700: #cfcbc2;
+  --color-slate-800: #ded9cf;
+  --color-slate-900: #f2efe9;
+  --color-rose-50: #2a1519;
+  --color-rose-100: #5c2a33;
+  --color-rose-200: #5c2a33;
+  --color-rose-600: #fda4af;
+  --color-rose-700: #fda4af;
+  --color-amber-50: #2a2112;
+  --color-amber-100: #5a4620;
+  --color-amber-200: #5a4620;
+  --color-amber-600: #fcd34d;
+  --color-amber-700: #fcd34d;
+}
+
+[data-theme="warm"] {
+  color-scheme: light;
+  --bg: #f6f1e7;
+  --surface: #fffdf8;
+  --ink: #2a2118;
+  --muted: #756758;
+  --primary: #0e5e5b;
+  --accent: #d97706;
+  --line: rgba(42, 33, 24, 0.1);
+  --soft: rgba(217, 119, 6, 0.1);
+  --color-white: #fffdf8;
+  --color-slate-50: #f6f1e7;
+  --color-slate-100: #ede5d6;
+  --color-slate-200: #e2d7c3;
+  --color-slate-300: #cbbda4;
+  --color-slate-400: #948472;
+  --color-slate-500: #756758;
+  --color-slate-600: #5c5043;
+  --color-slate-700: #463c32;
+  --color-slate-800: #362d24;
+  --color-slate-900: #2a2118;
 }
 
 @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -68,8 +125,16 @@
 .goal-done { animation: glow 1.4s ease 1.2s 2; }
 .habit-burst { animation: habitPop 420ms cubic-bezier(0.22, 1, 0.36, 1) both, habitBurst 600ms ease-out both; }
 .habit-check { stroke-dasharray: 24; animation: checkDraw 360ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-.atmosphere::before { content: ""; position: absolute; top: -18%; right: -15%; width: 85vw; height: 85vw; max-width: 720px; max-height: 720px; background: radial-gradient(circle, rgba(14, 94, 91, 0.20), transparent 65%); animation: drift 12s ease-in-out infinite alternate; pointer-events: none; }
-.atmosphere::after { content: ""; position: absolute; bottom: -18%; left: -18%; width: 80vw; height: 80vw; max-width: 640px; max-height: 640px; background: radial-gradient(circle, rgba(227, 155, 47, 0.22), transparent 65%); animation: driftAlt 15s ease-in-out infinite alternate; pointer-events: none; }
+.atmosphere {
+  background-image:
+    radial-gradient(at 15% 10%, rgba(14, 94, 91, 0.18) 0px, transparent 55%),
+    radial-gradient(at 85% 20%, rgba(227, 155, 47, 0.18) 0px, transparent 50%),
+    radial-gradient(at 50% 90%, rgba(14, 94, 91, 0.14) 0px, transparent 55%),
+    radial-gradient(rgba(24, 32, 42, 0.06) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+}
+.atmosphere::before { content: ""; position: absolute; top: -10%; left: -12%; width: 90vw; height: 90vw; max-width: 720px; max-height: 720px; background: radial-gradient(circle, rgba(14, 94, 91, 0.24), transparent 62%); animation: drift 12s ease-in-out infinite alternate; pointer-events: none; }
+.atmosphere::after { content: ""; position: absolute; bottom: -12%; right: -12%; width: 85vw; height: 85vw; max-width: 680px; max-height: 680px; background: radial-gradient(circle, rgba(227, 155, 47, 0.26), transparent 62%); animation: driftAlt 15s ease-in-out infinite alternate; pointer-events: none; }
 .recharts-default-tooltip { background: #ffffff !important; border-color: rgba(24, 32, 42, 0.12) !important; color: #18202a !important; }
 .recharts-tooltip-cursor { fill: rgba(14, 94, 91, 0.06); }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

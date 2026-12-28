@@ -6,6 +6,20 @@ import './style.css';
 import { CountUp, InView, Ring, Preloader, useLenis, useReveal, useMagnetic, useHero, reduced } from './motion.jsx';
 
 const API = import.meta.env.VITE_API_URL || (location.hostname.endsWith('onrender.com') ? 'https://lifesync-api-8rde.onrender.com' : '');
+const THEMES = [
+  ['light', 'Light'],
+  ['dark', 'Dark'],
+  ['warm', 'Warm'],
+];
+function getTheme() {
+  const t = localStorage.getItem('theme');
+  return THEMES.some(([k]) => k === t) ? t : 'light';
+}
+function applyTheme(t) {
+  localStorage.setItem('theme', t);
+  document.documentElement.dataset.theme = t;
+}
+applyTheme(getTheme());
 const inr = (p) => {
   const n = Number(p) / 100;
   const hasFraction = Math.round(Number(p)) % 100 !== 0;
@@ -112,7 +126,7 @@ function Auth() {
   const hero = useHero();
   const magnet = useMagnetic();
   return (
-    <div ref={hero} className="atmosphere relative grid min-h-screen items-center gap-12 overflow-hidden px-6 py-14 lg:grid-cols-2 lg:px-20">
+    <div ref={hero} className="atmosphere relative grid min-h-screen items-center gap-8 overflow-hidden px-5 pt-7 pb-10 sm:gap-12 sm:px-6 sm:py-14 lg:grid-cols-2 lg:px-20">
       <div className="relative max-w-xl">
         <div className="hero-fade flex items-center gap-3"><BrandMark /><span className="font-semibold">LifeSync</span></div>
         <h1 className="mt-10 text-5xl font-medium leading-[1.02] tracking-tight sm:text-7xl">
@@ -1577,6 +1591,7 @@ function List({ name }) {
 function Settings() {
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [theme, setTheme] = useState(getTheme);
   async function download() {
     try {
       const a = document.createElement('a');
@@ -1600,6 +1615,29 @@ function Settings() {
         <p className="mt-1 text-sm text-slate-500">Workspace defaults, data portability, and account management.</p>
       </div>
       {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+      <div className="panel flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">Appearance</h2>
+          <p className="text-xs text-slate-500">Choose your preferred LifeSync theme.</p>
+        </div>
+        <div className="flex rounded-xl bg-slate-100 p-1">
+          {THEMES.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setTheme(id);
+                applyTheme(id);
+              }}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all ${
+                theme === id ? 'bg-white font-semibold text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="panel flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">Export data</h2>
@@ -1757,7 +1795,7 @@ function initialsOf(name) {
 function TopBar({ onOpenPalette }) {
   const { data: me } = useData('/me');
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-[#EEF1F4]/90 backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-slate-50/90 backdrop-blur">
       <div className="mx-auto flex max-w-5xl items-center gap-2.5 px-4 py-3 sm:px-6">
         <button
           type="button"
@@ -1814,7 +1852,7 @@ function AppShell() {
   const openAdd = (mode = null) => setSheetState({ open: true, mode });
 
   return (
-    <div className="flex min-h-screen bg-[#EEF1F4]">
+    <div className="flex min-h-screen bg-slate-50">
       <DesktopRail onOpenAdd={openAdd} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onOpenPalette={() => setPalOpen(true)} />

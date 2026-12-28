@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { PrismaClient } from '@prisma/client';
@@ -17,6 +18,7 @@ const db = new PrismaClient(dbUrl ? { datasources: { db: { url: dbUrl } } } : un
 const app = express();
 app.set('trust proxy', 1);
 app.use(helmet(), cors({ origin: frontendOrigin }), express.json({ limit: '50kb' }));
+app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false }));
 const fail = (status, message) => Object.assign(new Error(message), { status });
 app.get('/api/health', async (req, res) => { await db.$queryRaw`SELECT 1`; res.json({ ok: true }); });
 
