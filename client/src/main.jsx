@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import './style.css';
 import { CountUp, InView, Ring, Preloader, useLenis, useReveal, useMagnetic, useHero, reduced } from './motion.jsx';
@@ -86,7 +86,7 @@ function ConfirmModal({ title, message, confirmLabel = 'Confirm', danger = false
 }
 
 const BrandMark = () => (
-  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f0be4a] text-sm font-bold text-[#0f0f11] shadow-xs">
+  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0E5E5B] text-sm font-bold text-white shadow-xs">
     L
   </span>
 );
@@ -131,7 +131,7 @@ function Auth() {
         <div className="preview-float mx-auto max-w-md rounded-2xl border border-slate-200 bg-white/80 p-8 shadow-2xl">
           <p className="text-sm text-slate-500">Cash flow</p>
           <div className="mt-6 flex h-48 items-end gap-3">
-            {[35, 55, 42, 70, 52, 84, 66, 95].map((h, i) => <span key={i} className="pbar flex-1 rounded-t bg-gradient-to-t from-transparent to-[#d9c8a0]" style={{ height: `${h}%` }} />)}
+            {[35, 55, 42, 70, 52, 84, 66, 95].map((h, i) => <span key={i} className="pbar flex-1 rounded-t bg-gradient-to-t from-[#0E5E5B]/20 to-[#0E5E5B]" style={{ height: `${h}%` }} />)}
           </div>
           <div className="mt-6 space-y-3 border-t border-slate-200 pt-6">{[75, 50].map((w) => <div key={w} className="h-2 rounded bg-slate-200" style={{ width: `${w}%` }} />)}</div>
         </div>
@@ -439,10 +439,10 @@ function QuickEntryModal({ mode, cats, todayIso, onClose, onSave }) {
 }
 
 const alertStyles = {
-  risk: 'border-rose-500/40 bg-rose-950/40 text-rose-200',
-  critical: 'border-rose-500/40 bg-rose-950/30 text-rose-200',
-  warning: 'border-amber-500/40 bg-amber-950/30 text-amber-200',
-  info: 'border-sky-500/40 bg-sky-950/30 text-sky-200',
+  risk: 'border-rose-200 bg-rose-50 text-rose-700',
+  critical: 'border-rose-200 bg-rose-50 text-rose-700',
+  warning: 'border-amber-200 bg-amber-50 text-amber-700',
+  info: 'border-[#0E5E5B]/25 bg-[#0E5E5B]/8 text-[#0E5E5B]',
 };
 const alertBadges = {
   risk: 'Savings Risk',
@@ -451,504 +451,846 @@ const alertBadges = {
   info: '70% Notice',
 };
 
-function Dashboard() {
-  const { data: d, error, run } = useData('/dashboard');
+const Icons = {
+  Today: () => <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11 12 4l9 7v9H3z" /></svg>,
+  Money: () => <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2" /></svg>,
+  Plan: () => <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>,
+  Me: () => <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>,
+  Plus: () => <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>,
+  Search: () => <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>,
+  Check: () => <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5L20 7" /></svg>,
+  Expense: () => <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16l-2 12H6z" /><path d="M9 7a3 3 0 0 1 6 0" /></svg>,
+  Income: () => <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>,
+};
+
+function AddAnythingSheet({ initialMode = null, onClose, onSaved }) {
+  const [mode, setMode] = useState(initialMode);
+  const [nl, setNl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
   const cats = useData('/categories').data ?? [];
-  const [modal, setModal] = useState(null);
-  const [editingBudget, setEditingBudget] = useState(false);
-  const [editingSavings, setEditingSavings] = useState(false);
+  const todayIso = localTodayIso();
+
+  async function handleNl(e) {
+    e.preventDefault();
+    const v = nl.trim();
+    if (!v) return;
+    setErr('');
+    const amtMatch = v.match(/(\d+(?:\.\d{1,2})?)/);
+    setBusy(true);
+    try {
+      if (amtMatch) {
+        const amt = amtMatch[1];
+        const note = v.replace(amtMatch[0], '').replace(/\b(today|tomorrow)\b/gi, '').trim() || 'Quick entry';
+        const isInc = /\b(salary|income|freelance|pocket|bonus|earned)\b/i.test(v);
+        if (isInc) {
+          await api('/incomes', 'POST', { amount: amt, category: 'Salary', date: todayIso, note });
+        } else {
+          if (!cats[0]?.id) throw new Error('Categories still loading.');
+          await api('/expenses', 'POST', { amount: amt, categoryId: cats[0].id, date: todayIso, note });
+        }
+      } else {
+        await api('/tasks', 'POST', { title: v, due: todayIso, priority: 'medium', done: false });
+      }
+      onSaved?.();
+      onClose();
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleStructured(e) {
+    e.preventDefault();
+    setErr('');
+    const body = Object.fromEntries(new FormData(e.target));
+    if (mode === 'expenses' && !body.categoryId) {
+      setErr('Please wait for categories to load.');
+      return;
+    }
+    if (mode === 'tasks') body.done = false;
+    setBusy(true);
+    try {
+      await api(`/${mode}`, 'POST', body);
+      onSaved?.();
+      onClose();
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#18202A]/40 backdrop-blur-[2px] sm:items-center sm:p-4" onClick={onClose}>
+      <div
+        className="w-full max-w-md rounded-t-3xl border border-slate-200 bg-white px-5 pt-3 pb-7 shadow-2xl sm:rounded-2xl sm:p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-slate-200 sm:hidden" />
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-slate-900">
+            {mode ? `Add ${mode.slice(0, -1)}` : 'Add anything'}
+          </h2>
+          <div className="flex items-center gap-2">
+            {mode && (
+              <button type="button" onClick={() => { setMode(null); setErr(''); }} className="text-xs font-medium text-[#0E5E5B]">
+                All types
+              </button>
+            )}
+            <button type="button" onClick={onClose} className="btn-ghost !px-2 !py-1 text-slate-400 hover:text-slate-900" aria-label="Close">✕</button>
+          </div>
+        </div>
+
+        {err && <div role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{err}</div>}
+
+        {!mode ? (
+          <>
+            <div className="mt-4 grid grid-cols-4 gap-2">
+              {[
+                ['expenses', 'Expense', Icons.Expense],
+                ['incomes', 'Income', Icons.Income],
+                ['tasks', 'Task', Icons.Plan],
+                ['habits', 'Habit', Icons.Check],
+              ].map(([m, label, Icon]) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMode(m)}
+                  className="flex min-h-[72px] touch-manipulation flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 text-xs font-medium text-slate-800 transition-colors hover:border-[#0E5E5B]/40 hover:bg-[#0E5E5B]/5"
+                >
+                  <span className="text-[#0E5E5B]"><Icon /></span>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <form onSubmit={handleNl} className="mt-4 flex gap-2">
+              <input
+                value={nl}
+                onChange={(e) => setNl(e.target.value)}
+                placeholder="coffee 180, salary 15000, or call mom"
+                autoFocus
+              />
+              <button type="submit" disabled={busy} className="btn-primary shrink-0 px-4">
+                {busy ? '…' : 'Add'}
+              </button>
+            </form>
+            <p className="mt-2 text-xs text-slate-500">
+              Type a quick expense, income, or task — or pick a tile above.
+            </p>
+          </>
+        ) : (
+          <form onSubmit={handleStructured} className="mt-4 space-y-3.5">
+            {(mode === 'expenses' || mode === 'incomes') && (
+              <label className="block space-y-1 text-xs font-medium text-slate-600">
+                <span>Amount (₹)</span>
+                <input name="amount" type="number" step="0.01" min="0.01" placeholder="0" autoFocus required />
+              </label>
+            )}
+            {mode === 'expenses' && (
+              <label className="block space-y-1 text-xs font-medium text-slate-600">
+                <span>Category</span>
+                <select key={cats.length} name="categoryId" defaultValue={cats[0]?.id ?? ''} required>
+                  {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </label>
+            )}
+            {mode === 'incomes' && (
+              <label className="block space-y-1 text-xs font-medium text-slate-600">
+                <span>Category</span>
+                <select name="category" defaultValue="Salary" required>
+                  {INCOME_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+            )}
+            {(mode === 'tasks' || mode === 'habits' || mode === 'goals') && (
+              <label className="block space-y-1 text-xs font-medium text-slate-600">
+                <span>Title</span>
+                <input name="title" type="text" placeholder={mode === 'habits' ? 'Drink 2L water…' : 'Title…'} autoFocus required />
+              </label>
+            )}
+            {mode === 'tasks' && (
+              <label className="block space-y-1 text-xs font-medium text-slate-600">
+                <span>Priority</span>
+                <select name="priority" defaultValue="medium">
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                  <option value="low">low</option>
+                </select>
+              </label>
+            )}
+            {mode === 'goals' && (
+              <label className="block space-y-1 text-xs font-medium text-slate-600">
+                <span>Progress (%)</span>
+                <input name="progress" type="number" min="0" max="100" defaultValue="0" />
+              </label>
+            )}
+            {mode !== 'habits' && (
+              <label className="block space-y-1 text-xs font-medium text-slate-600">
+                <span>{mode === 'tasks' ? 'Due date' : mode === 'goals' ? 'Deadline' : 'Date'}</span>
+                <input name={mode === 'tasks' ? 'due' : mode === 'goals' ? 'deadline' : 'date'} type="date" defaultValue={todayIso} required={mode === 'expenses' || mode === 'incomes'} />
+              </label>
+            )}
+            {(mode === 'expenses' || mode === 'incomes') && (
+              <label className="block space-y-1 text-xs font-medium text-slate-600">
+                <span>Note</span>
+                <input name="note" type="text" placeholder={mode === 'expenses' ? 'Coffee, groceries…' : 'Salary, freelance…'} />
+              </label>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+              <button type="submit" disabled={busy} className={mode === 'expenses' ? 'btn-accent' : 'btn-primary'}>
+                {busy ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CommandPalette({ onClose, onQuickAdd }) {
+  const navigate = useNavigate();
+  const [q, setQ] = useState('');
+  const [idx, setIdx] = useState(0);
+  const actions = [
+    { label: 'Today', hint: 'G T', run: () => navigate('/') },
+    { label: 'Money & Smart Savings', hint: 'G M', run: () => navigate('/money') },
+    { label: 'Plan (Tasks, Goals, Habits)', hint: 'G P', run: () => navigate('/plan') },
+    { label: 'Add expense', hint: 'E', run: () => onQuickAdd('expenses') },
+    { label: 'Add income', hint: 'I', run: () => onQuickAdd('incomes') },
+    { label: 'New task', hint: 'T', run: () => onQuickAdd('tasks') },
+    { label: 'New habit', hint: 'H', run: () => onQuickAdd('habits') },
+    { label: 'Expenses list', hint: '', run: () => navigate('/expenses') },
+    { label: 'Income list', hint: '', run: () => navigate('/incomes') },
+    { label: 'Me & Settings', hint: 'G S', run: () => navigate('/me') },
+  ];
+  const filtered = actions.filter((a) => a.label.toLowerCase().includes(q.toLowerCase()));
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-[#18202A]/40 p-4 pt-16 backdrop-blur-[2px]" onClick={onClose}>
+      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <input
+          value={q}
+          onChange={(e) => { setQ(e.target.value); setIdx(0); }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, filtered.length - 1)); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(i - 1, 0)); }
+            if (e.key === 'Enter' && filtered[idx]) { filtered[idx].run(); onClose(); }
+          }}
+          placeholder="Type a command or jump to…"
+          className="!rounded-none !border-0 !border-b !border-slate-200 !px-4 !py-3 !ring-0"
+          autoFocus
+        />
+        <ul className="max-h-72 overflow-y-auto p-2">
+          {filtered.length === 0 ? (
+            <li className="px-3 py-4 text-center text-xs text-slate-500">No matching commands</li>
+          ) : filtered.map((a, i) => (
+            <li key={a.label}>
+              <button
+                type="button"
+                onClick={() => { a.run(); onClose(); }}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${
+                  i === idx ? 'bg-[#0E5E5B]/10 font-medium text-[#0E5E5B]' : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span>{a.label}</span>
+                {a.hint && <span className="font-mono text-[11px] text-slate-400">{a.hint}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function SmartSavingsPanel({ d, run, editingSavings, setEditingSavings }) {
+  const { monthName } = getIstParts();
+  const sv = d.savings ?? {
+    totalIncome: Number(d.income ?? 0),
+    totalExpenses: Number(d.total ?? 0),
+    savingsTarget: 0,
+    availableBudget: Number(d.income ?? 0),
+    remainingBudget: Number(d.income ?? 0) - Number(d.total ?? 0),
+    projectedSavings: Number(d.income ?? 0) - Number(d.total ?? 0),
+    budgetUsedPct: 0,
+    savingsProgressPct: 0,
+    savingsProtected: true,
+  };
+
+  return (
+    <div className="panel space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+            Smart Savings Threshold · {monthName}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Protected savings are reserved before calculating your available spending budget.
+          </p>
+        </div>
+        {!editingSavings ? (
+          <button type="button" onClick={() => setEditingSavings(true)} className="btn-secondary !min-h-[34px] !px-3 !py-1 text-xs">
+            {sv.savingsTarget > 0 ? 'Edit savings goal' : 'Set savings goal'}
+          </button>
+        ) : (
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await run('/savings-goal', 'PUT', { targetAmount: e.target.targetAmount.value });
+              if (ok) setEditingSavings(false);
+            }}
+          >
+            <input
+              name="targetAmount"
+              type="number"
+              step="0.01"
+              min="0"
+              defaultValue={sv.savingsTarget ? sv.savingsTarget / 100 : ''}
+              placeholder="Target (₹)"
+              className="!w-32 !px-2.5 !py-1.5 text-xs"
+              autoFocus
+              required
+            />
+            <button type="submit" className="btn-primary !min-h-[34px] !px-3 !py-1 text-xs">Save</button>
+            <button type="button" onClick={() => setEditingSavings(false)} className="btn-ghost !px-2.5 !py-1 text-xs">Cancel</button>
+          </form>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">Monthly income</p>
+          <p className="mt-1 font-mono text-base font-bold tabular-nums text-[#0E5E5B]">{inr(sv.totalIncome)}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">Total expenses</p>
+          <p className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900">{inr(sv.totalExpenses)}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">Protected goal</p>
+          <p className="mt-1 font-mono text-base font-bold tabular-nums text-[#b45309]">{inr(sv.savingsTarget)}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">Projected savings</p>
+          <p className={`mt-1 font-mono text-base font-bold tabular-nums ${sv.savingsProtected ? 'text-[#0E5E5B]' : 'text-rose-600'}`}>
+            {sv.projectedSavings < 0 ? '−' : ''}{inr(Math.abs(sv.projectedSavings))}
+          </p>
+        </div>
+        <div className="col-span-2 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 sm:col-span-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">Remaining budget</p>
+          <p className={`mt-1 font-mono text-base font-bold tabular-nums ${sv.remainingBudget >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
+            {sv.remainingBudget < 0 ? '−' : ''}{inr(Math.abs(sv.remainingBudget))}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div>
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium text-slate-600">Savings progress</span>
+            <span className={`font-semibold tabular-nums ${sv.savingsProtected ? 'text-[#0E5E5B]' : 'text-rose-600'}`}>
+              {sv.savingsProgressPct}% of {inr(sv.savingsTarget)}
+            </span>
+          </div>
+          <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className={`h-full rounded-full transition-all duration-700 ease-out ${sv.savingsProtected ? 'bg-[#0E5E5B]' : 'bg-rose-600'}`}
+              style={{ width: `${Math.min(Math.max(sv.savingsProgressPct, 0), 100)}%` }}
+            />
+          </div>
+        </div>
+        <div>
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium text-slate-600">Threshold ({inr(Math.max(0, sv.availableBudget))} available)</span>
+            <span className={`font-semibold tabular-nums ${
+              sv.budgetUsedPct >= 100 ? 'text-rose-600' : sv.budgetUsedPct >= 85 ? 'text-amber-600' : sv.budgetUsedPct >= 70 ? 'text-[#E39B2F]' : 'text-[#0E5E5B]'
+            }`}>
+              {sv.budgetUsedPct}% used
+            </span>
+          </div>
+          <div className="relative mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className={`h-full rounded-full transition-all duration-700 ease-out ${
+                sv.budgetUsedPct >= 100 ? 'bg-rose-600' : sv.budgetUsedPct >= 85 ? 'bg-amber-600' : sv.budgetUsedPct >= 70 ? 'bg-[#E39B2F]' : 'bg-[#0E5E5B]'
+              }`}
+              style={{ width: `${Math.min(Math.max(sv.budgetUsedPct, 0), 100)}%` }}
+            />
+            <span className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-slate-400/60" style={{ left: '70%' }} title="70% Info" />
+            <span className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-amber-500/80" style={{ left: '85%' }} title="85% Warning" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TodayView({ onQuickAdd, refreshKey }) {
+  const { data: d, error, run } = useData(`/dashboard?r=${refreshKey}`);
+  const expData = useData(`/expenses?page=1&r=${refreshKey}`);
+  const incData = useData(`/incomes?page=1&r=${refreshKey}`);
+  const taskData = useData(`/tasks?page=1&r=${refreshKey}`);
+  const cats = useData('/categories').data ?? [];
+  const [filter, setFilter] = useState('all');
   const [justDoneId, setJustDoneId] = useState(null);
+  const [editingSavings, setEditingSavings] = useState(false);
 
   if (!d) return <Status error={error} />;
 
-  const { greeting, monthName, prevMonthShort, dayOfMonth, daysInMonth, daysLeft, todayIso } = getIstParts();
-  const firstName = (d.userName || '').trim().split(/\s+/)[0];
-  const total = Number(d.total);
-  const income = Number(d.income);
-  const budget = d.budget != null ? Number(d.budget) : null;
-  const budgetLeft = budget == null ? null : budget - total;
-  const pctUsed = budget && budget > 0 ? Math.round((total / budget) * 100) : 0;
-  const pctMonth = Math.round((dayOfMonth / daysInMonth) * 100);
-  const perDay = budgetLeft != null ? (daysLeft > 0 ? Math.round(budgetLeft / daysLeft) : budgetLeft) : 0;
-  const netSaved = income - total;
-  const savingsRate = income > 0 ? Math.round((netSaved / income) * 100) : 0;
-  const habitsDone = d.habitsToday?.done ?? 0;
-  const habitsTotal = d.habitsToday?.total ?? 0;
+  const { daysLeft, monthName } = getIstParts();
+  const todayIso = localTodayIso();
   const sv = d.savings ?? {
-    totalIncome: income,
-    totalExpenses: total,
+    totalIncome: Number(d.income ?? 0),
+    totalExpenses: Number(d.total ?? 0),
     savingsTarget: 0,
-    availableBudget: income,
-    remainingBudget: income - total,
-    projectedSavings: income - total,
+    availableBudget: Number(d.income ?? 0),
+    remainingBudget: Number(d.income ?? 0) - Number(d.total ?? 0),
+    projectedSavings: Number(d.income ?? 0) - Number(d.total ?? 0),
     budgetUsedPct: 0,
     savingsProgressPct: 0,
     savingsProtected: true,
   };
   const activeAlerts = (d.alerts ?? []).filter((a) => !a.acknowledged || a.severity === 'risk');
+  const habitsDone = d.habitsToday?.done ?? 0;
+  const habitsTotal = d.habitsToday?.total ?? 0;
+  const openTasks = (taskData.data ?? []).filter((t) => !t.done);
+  const nextTask = openTasks[0];
+
+  const timelineItems = [
+    ...(expData.data ?? []).slice(0, 15).map((e) => ({
+      id: `e-${e.id}`,
+      kind: 'money',
+      subkind: 'expense',
+      date: e.date.slice(0, 10),
+      title: e.note || cats.find((c) => c.id === e.categoryId)?.name || 'Expense',
+      meta: cats.find((c) => c.id === e.categoryId)?.name || 'Expense',
+      amount: -Number(e.amount),
+    })),
+    ...(incData.data ?? []).slice(0, 15).map((i) => ({
+      id: `i-${i.id}`,
+      kind: 'money',
+      subkind: 'income',
+      date: i.date.slice(0, 10),
+      title: i.note || i.category || 'Income',
+      meta: `${i.category || 'Salary'} · Income`,
+      amount: Number(i.amount),
+    })),
+    ...(taskData.data ?? []).slice(0, 15).map((t) => ({
+      id: `t-${t.id}`,
+      raw: t,
+      kind: 'day',
+      subkind: 'task',
+      date: t.due ? t.due.slice(0, 10) : todayIso,
+      title: t.title,
+      meta: `Task · ${t.priority}`,
+      done: t.done,
+    })),
+    ...(d.habitsToday?.items ?? []).map((h) => ({
+      id: `h-${h.id}`,
+      rawId: h.id,
+      kind: 'day',
+      subkind: 'habit',
+      date: todayIso,
+      title: h.title,
+      meta: 'Daily habit',
+      done: h.done,
+    })),
+  ]
+    .filter((item) => filter === 'all' || item.kind === filter)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const grouped = timelineItems.reduce((acc, item) => {
+    const label = item.date === todayIso ? 'Today' : item.date;
+    (acc[label] ??= []).push(item);
+    return acc;
+  }, {});
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            {greeting}{firstName ? `, ${firstName}` : ''}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {budgetLeft == null
-              ? `Set a monthly budget to track your daily pace for ${monthName}.`
-              : budgetLeft >= 0
-                ? `You have ${inr(budgetLeft)} left for the next ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} of ${monthName}.`
-                : `You are ${inr(Math.abs(budgetLeft))} over budget with ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left in ${monthName}.`}
-          </p>
-        </div>
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="space-y-4 lg:col-span-7">
+        {/* Glance Strip */}
+        <section className="flex gap-3 rounded-2xl bg-[#0E5E5B] p-4 text-white shadow-sm" aria-label="Today at a glance">
+          <div className="flex flex-1 flex-col gap-0.5">
+            <small className="text-[11px] font-medium uppercase tracking-[0.06em] opacity-75">Safe to spend</small>
+            <b className="font-mono text-xl font-semibold tracking-tight tabular-nums">
+              {sv.remainingBudget < 0 ? '−' : ''}{inr(Math.abs(sv.remainingBudget))}
+            </b>
+            <span className="text-xs opacity-85">
+              {sv.savingsTarget > 0 ? `${inr(sv.savingsTarget)} saved · ${daysLeft}d left` : `${daysLeft}d left in ${monthName}`}
+            </span>
+          </div>
+          <div className="flex flex-1 flex-col gap-0.5 border-l border-white/20 pl-3.5">
+            <small className="text-[11px] font-medium uppercase tracking-[0.06em] opacity-75">Next up</small>
+            <b className="truncate text-lg font-semibold tracking-tight">
+              {nextTask ? nextTask.title : habitsTotal > 0 ? `${habitsDone}/${habitsTotal} habits` : 'All clear'}
+            </b>
+            <span className="text-xs opacity-85">
+              {habitsTotal > 0 ? `${habitsDone} of ${habitsTotal} habits today` : `${openTasks.length} open tasks`}
+            </span>
+          </div>
+        </section>
 
-        <div className="flex w-full items-center gap-2.5 sm:w-auto">
-          <button type="button" className="btn-secondary min-h-[44px] flex-1 touch-manipulation sm:min-h-0 sm:flex-initial" onClick={() => setModal('incomes')}>
-            + Income
-          </button>
-          <button type="button" className="btn-accent min-h-[44px] flex-1 touch-manipulation sm:min-h-0 sm:flex-initial" onClick={() => setModal('expenses')}>
-            + Add expense
-          </button>
-        </div>
-      </div>
-
-      <Status data={d} error={error} />
-
-      {activeAlerts.length > 0 && (
-        <div className="space-y-2.5">
-          {activeAlerts.map((a) => (
-            <div key={a.id ?? a.type} role="alert" className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${alertStyles[a.severity] ?? alertStyles.info}`}>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="rounded-md border border-current/30 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider">
-                  {alertBadges[a.severity] ?? 'Alert'}
-                </span>
-                <span className="font-medium">{a.message}</span>
+        {/* Smart Expense Alerts */}
+        {activeAlerts.length > 0 && (
+          <div className="space-y-2">
+            {activeAlerts.map((a) => (
+              <div key={a.id ?? a.type} role="alert" className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs ${alertStyles[a.severity] ?? alertStyles.info}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md border border-current/25 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+                    {alertBadges[a.severity] ?? 'Alert'}
+                  </span>
+                  <span className="font-medium">{a.message}</span>
+                </div>
+                {a.id && !a.acknowledged && (
+                  <button
+                    type="button"
+                    onClick={() => run(`/alerts/${a.id}/acknowledge`, 'POST')}
+                    className="rounded-lg border border-current/25 px-2 py-0.5 text-[11px] font-semibold hover:bg-black/5"
+                  >
+                    Dismiss
+                  </button>
+                )}
               </div>
-              {a.id && !a.acknowledged && (
-                <button
-                  type="button"
-                  onClick={() => run(`/alerts/${a.id}/acknowledge`, 'POST')}
-                  className="rounded-lg border border-current/25 px-2.5 py-1 text-xs font-medium opacity-80 transition-opacity hover:opacity-100"
-                >
-                  Dismiss
-                </button>
-              )}
-            </div>
+            ))}
+          </div>
+        )}
+
+        {/* Quick Action Chips */}
+        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5" role="toolbar" aria-label="Quick actions">
+          {[
+            ['expenses', 'Expense', Icons.Plus],
+            ['incomes', 'Income', Icons.Income],
+            ['tasks', 'Task', Icons.Plan],
+            ['habits', 'Habit', Icons.Check],
+            ['goals', 'Goal', Icons.Money],
+          ].map(([m, label, Icon]) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => onQuickAdd(m)}
+              className="flex shrink-0 touch-manipulation items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[13px] font-medium text-slate-800 transition-colors hover:border-[#0E5E5B] hover:bg-[#0E5E5B]/5"
+            >
+              <span className="text-[#0E5E5B]"><Icon /></span>
+              {label}
+            </button>
           ))}
         </div>
-      )}
 
-      <div className="panel space-y-5 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-              Smart Savings Threshold · {monthName}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Protected savings are reserved before calculating your available spending budget.
-            </p>
-          </div>
-          {!editingSavings ? (
+        {/* 3-way Segmented Filter */}
+        <div className="flex rounded-xl bg-slate-200/70 p-1" role="tablist" aria-label="Filter timeline">
+          {[
+            ['all', 'All'],
+            ['money', 'Money'],
+            ['day', 'Schedule'],
+          ].map(([k, label]) => (
             <button
+              key={k}
               type="button"
-              onClick={() => setEditingSavings(true)}
-              className="btn-secondary !px-3 !py-1.5 text-xs"
+              role="tab"
+              aria-selected={filter === k}
+              onClick={() => setFilter(k)}
+              className={`flex-1 touch-manipulation rounded-lg py-1.5 text-[13px] transition-all ${
+                filter === k ? 'bg-white font-semibold text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+              }`}
             >
-              {sv.savingsTarget > 0 ? 'Edit savings goal' : 'Set savings goal'}
+              {label}
             </button>
+          ))}
+        </div>
+
+        {/* Unified Timeline */}
+        <div className="panel !p-4">
+          {Object.keys(grouped).length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-500">Nothing here yet. Tap + to add your first entry.</p>
           ) : (
-            <form
-              className="flex flex-wrap items-center gap-2"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const ok = await run('/savings-goal', 'PUT', { targetAmount: e.target.targetAmount.value });
-                if (ok) setEditingSavings(false);
-              }}
-            >
-              <input
-                name="targetAmount"
-                type="number"
-                step="0.01"
-                min="0"
-                defaultValue={sv.savingsTarget ? sv.savingsTarget / 100 : ''}
-                placeholder="Target (₹)"
-                className="!w-32 !px-2.5 !py-1.5 text-xs"
-                autoFocus
-                required
-              />
-              <button type="submit" className="btn-accent !px-3 !py-1.5 text-xs">Save</button>
-              <button type="button" onClick={() => setEditingSavings(false)} className="btn-ghost !px-2.5 !py-1.5 text-xs">Cancel</button>
-            </form>
+            Object.entries(grouped).map(([dayLabel, items]) => (
+              <div key={dayLabel} className="mb-3 last:mb-0">
+                <div className="py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-400">
+                  {dayLabel}
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {items.map((item) => {
+                    const isHabit = item.subkind === 'habit';
+                    const isTask = item.subkind === 'task';
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={
+                          isHabit
+                            ? async () => {
+                                if (!item.done) {
+                                  setJustDoneId(item.rawId);
+                                  setTimeout(() => setJustDoneId((id) => (id === item.rawId ? null : id)), 700);
+                                }
+                                await run(`/habits/${item.rawId}/log`, item.done ? 'DELETE' : 'POST');
+                              }
+                            : isTask
+                              ? () => taskData.run(`/tasks/${item.raw.id}`, 'PUT', {
+                                  title: item.raw.title,
+                                  priority: item.raw.priority,
+                                  due: item.raw.due ? item.raw.due.slice(0, 10) : null,
+                                  done: !item.done,
+                                })
+                              : undefined
+                        }
+                        className={`flex min-h-[52px] items-center gap-3 py-2.5 transition-all ${
+                          isHabit || isTask ? 'cursor-pointer touch-manipulation active:scale-[0.99]' : ''
+                        } ${justDoneId === item.rawId ? 'habit-burst rounded-xl px-2 -mx-2 bg-[#0E5E5B]/8' : ''}`}
+                      >
+                        <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                          item.kind === 'day'
+                            ? item.done
+                              ? 'bg-[#0E5E5B] text-white'
+                              : 'bg-[#0E5E5B]/10 text-[#0E5E5B]'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}>
+                          {item.subkind === 'income' ? <Icons.Income /> : item.subkind === 'expense' ? <Icons.Expense /> : item.done ? (
+                            <svg className="habit-check h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+                            </svg>
+                          ) : <Icons.Check />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className={`truncate text-sm font-medium text-slate-900 ${item.done ? 'done-title opacity-65' : ''}`}>
+                            {item.title}
+                          </p>
+                          <span className="text-xs text-slate-500">{item.meta}</span>
+                        </div>
+                        {item.amount != null ? (
+                          <span className={`font-mono text-sm font-semibold tabular-nums ${item.amount > 0 ? 'text-[#0E5E5B]' : 'text-slate-900'}`}>
+                            {item.amount > 0 ? '+' : '−'}{inr(Math.abs(item.amount))}
+                          </span>
+                        ) : (
+                          <span className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                            item.done ? 'bg-[#0E5E5B]/15 text-[#0E5E5B]' : 'bg-slate-100 text-slate-600'
+                          }`}>
+                            {item.done ? '✓ Done' : 'Mark done'}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
           )}
         </div>
+      </div>
 
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          <div className="rounded-xl border border-slate-200/70 p-3.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Monthly income</p>
-            <p className="mt-1.5 text-lg font-bold tabular-nums text-[#56c98e]">{inr(sv.totalIncome)}</p>
+      {/* Desktop Detail Pane */}
+      <div className="space-y-5 lg:col-span-5">
+        <SmartSavingsPanel d={d} run={run} editingSavings={editingSavings} setEditingSavings={setEditingSavings} />
+        <div className="panel space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Habits today</p>
+              <p className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{habitsDone} / {habitsTotal} done</p>
+            </div>
+            <NavLink to="/plan" className="text-xs font-medium text-[#0E5E5B] hover:underline">Manage ›</NavLink>
           </div>
-          <div className="rounded-xl border border-slate-200/70 p-3.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Total expenses</p>
-            <p className="mt-1.5 text-lg font-bold tabular-nums text-slate-900">{inr(sv.totalExpenses)}</p>
-          </div>
-          <div className="rounded-xl border border-slate-200/70 p-3.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Protected savings</p>
-            <p className="mt-1.5 text-lg font-bold tabular-nums text-[#f0be4a]">{inr(sv.savingsTarget)}</p>
-          </div>
-          <div className="rounded-xl border border-slate-200/70 p-3.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Projected savings</p>
-            <p className={`mt-1.5 text-lg font-bold tabular-nums ${sv.savingsProtected ? 'text-[#56c98e]' : 'text-rose-600'}`}>
-              {sv.projectedSavings < 0 ? '−' : ''}{inr(Math.abs(sv.projectedSavings))}
-            </p>
-          </div>
-          <div className="col-span-2 rounded-xl border border-slate-200/70 p-3.5 sm:col-span-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Remaining budget</p>
-            <p className={`mt-1.5 text-lg font-bold tabular-nums ${sv.remainingBudget >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
-              {sv.remainingBudget < 0 ? '−' : ''}{inr(Math.abs(sv.remainingBudget))}
-            </p>
-          </div>
+          {habitsTotal > 0 && (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-[#0E5E5B] transition-all duration-500 ease-out" style={{ width: `${Math.round((habitsDone / habitsTotal) * 100)}%` }} />
+            </div>
+          )}
+          {(d.habitsToday?.items?.length ?? 0) > 0 ? (
+            <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+              {d.habitsToday.items.map((h) => (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={async () => {
+                    if (!h.done) {
+                      setJustDoneId(h.id);
+                      setTimeout(() => setJustDoneId((id) => (id === h.id ? null : id)), 700);
+                    }
+                    await run(`/habits/${h.id}/log`, h.done ? 'DELETE' : 'POST');
+                  }}
+                  className={`flex min-h-[44px] w-full touch-manipulation items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left text-sm transition-all duration-300 active:scale-[0.98] ${
+                    h.done ? 'border-[#0E5E5B]/30 bg-[#0E5E5B]/8 text-[#0E5E5B]' : 'border-slate-200/80 text-slate-800 hover:border-[#0E5E5B]/40'
+                  } ${justDoneId === h.id ? 'habit-burst' : ''}`}
+                >
+                  <span className={`truncate font-medium ${h.done ? 'done-title opacity-85' : ''}`}>{h.title}</span>
+                  <span className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                    h.done ? 'bg-[#0E5E5B]/15 text-[#0E5E5B]' : 'bg-slate-100 text-slate-600'
+                  }`}>
+                    {h.done ? (
+                      <>
+                        <svg className="habit-check h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+                        </svg>
+                        Done
+                      </>
+                    ) : 'Mark done'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <NavLink to="/habits" className="block text-xs text-slate-500 hover:text-[#0E5E5B]">No habits yet — add one ›</NavLink>
+          )}
         </div>
+      </div>
+    </div>
+  );
+}
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-600">Savings progress</span>
-              <span className={`font-semibold tabular-nums ${sv.savingsProtected ? 'text-[#56c98e]' : 'text-rose-600'}`}>
-                {sv.savingsProgressPct}% of {inr(sv.savingsTarget)} goal
-              </span>
-            </div>
-            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#242429]">
-              <div
-                className={`h-full rounded-full transition-all duration-700 ease-out ${sv.savingsProtected ? 'bg-[#56c98e]' : 'bg-rose-600'}`}
-                style={{ width: `${Math.min(Math.max(sv.savingsProgressPct, 0), 100)}%` }}
-              />
-            </div>
-            <p className="mt-1.5 text-[11px] text-slate-500">
-              {sv.savingsTarget <= 0
-                ? 'Set a monthly savings target to protect your savings.'
-                : sv.savingsProtected
-                  ? `Protected: Projected savings meet your ${inr(sv.savingsTarget)} target.`
-                  : `At risk: ${inr(sv.savingsTarget - sv.projectedSavings)} below your protected target.`}
-            </p>
-          </div>
+function MoneyView({ refreshKey }) {
+  const [tab, setTab] = useState('overview');
+  const { data: d, error, run } = useData(`/dashboard?r=${refreshKey}`);
+  const [editingSavings, setEditingSavings] = useState(false);
 
-          <div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-600">Expense threshold ({inr(Math.max(0, sv.availableBudget))} available)</span>
-              <span className={`font-semibold tabular-nums ${
-                sv.budgetUsedPct >= 100 ? 'text-rose-600' : sv.budgetUsedPct >= 85 ? 'text-amber-600' : sv.budgetUsedPct >= 70 ? 'text-[#f0be4a]' : 'text-[#56c98e]'
-              }`}>
-                {sv.budgetUsedPct}% used
-              </span>
-            </div>
-            <div className="relative mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#242429]">
-              <div
-                className={`h-full rounded-full transition-all duration-700 ease-out ${
-                  sv.budgetUsedPct >= 100 ? 'bg-rose-600' : sv.budgetUsedPct >= 85 ? 'bg-amber-600' : sv.budgetUsedPct >= 70 ? 'bg-[#f0be4a]' : 'bg-[#56c98e]'
-                }`}
-                style={{ width: `${Math.min(Math.max(sv.budgetUsedPct, 0), 100)}%` }}
-              />
-              <span className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-slate-400/50" style={{ left: '70%' }} title="70% Info threshold" />
-              <span className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-amber-400/70" style={{ left: '85%' }} title="85% Warning threshold" />
-            </div>
-            <p className="mt-1.5 text-[11px] text-slate-500">
-              Alerts trigger at 70% (Info), 85% (Warning), and 100% (Critical) of available spending budget.
-            </p>
-          </div>
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Money</h1>
+        <div className="flex rounded-xl bg-slate-200/70 p-1">
+          {[['overview', 'Overview'], ['expenses', 'Expenses'], ['incomes', 'Income']].map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setTab(k)}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all ${
+                tab === k ? 'bg-white font-semibold text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="panel flex flex-col justify-between p-6 lg:col-span-7">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                {monthName} budget
-              </p>
-              {!editingBudget ? (
-                <button
-                  type="button"
-                  onClick={() => setEditingBudget(true)}
-                  className="text-xs font-medium text-slate-400 transition-colors hover:text-slate-900"
-                >
-                  {budget == null ? 'Set budget' : 'Edit budget'}
-                </button>
+      {tab === 'overview' && (
+        !d ? <Status error={error} /> : (
+          <div className="space-y-5">
+            <SmartSavingsPanel d={d} run={run} editingSavings={editingSavings} setEditingSavings={setEditingSavings} />
+            <div className="panel">
+              <div className="mb-4">
+                <h2 className="text-base font-semibold text-slate-900">Spending by category</h2>
+                <p className="text-xs text-slate-500">Current month distribution</p>
+              </div>
+              {d.byCategory.length ? (
+                <InView height={250}><ResponsiveContainer height={250}>
+                  <BarChart data={d.byCategory} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e9ee" />
+                    <XAxis dataKey="name" tick={{ fill: '#5e6875', fontSize: 12 }} axisLine={false} tickLine={false} />
+                    <YAxis tickFormatter={(v) => `₹${Math.round(v / 100)}`} tick={{ fill: '#5e6875', fontSize: 12 }} axisLine={false} tickLine={false} width={64} />
+                    <Tooltip formatter={(v) => [inr(v), 'Spent']} contentStyle={{ borderRadius: '12px', border: '1px solid #dde2e8', fontSize: '13px' }} />
+                    <Bar isAnimationActive={!reduced} animationDuration={1000} dataKey="amount" fill="#0E5E5B" radius={[6, 6, 0, 0]} maxBarSize={44} />
+                  </BarChart>
+                </ResponsiveContainer></InView>
               ) : (
-                <form
-                  className="flex items-center gap-1.5"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const ok = await run('/budget', 'PUT', { amount: e.target.amount.value });
-                    if (ok) setEditingBudget(false);
-                  }}
-                >
-                  <input
-                    name="amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    defaultValue={budget != null ? budget / 100 : ''}
-                    placeholder="Budget (₹)"
-                    className="!w-28 !px-2.5 !py-1 text-xs"
-                    autoFocus
-                    required
-                  />
-                  <button type="submit" className="btn-accent !px-2.5 !py-1 text-xs">Save</button>
-                  <button type="button" onClick={() => setEditingBudget(false)} className="btn-ghost !px-2 !py-1 text-xs">Cancel</button>
-                </form>
+                <p className="py-10 text-center text-sm text-slate-500">No expenses logged this month yet.</p>
               )}
             </div>
-
-            <div className="mt-4 flex flex-wrap items-baseline gap-2.5">
-              <span className="text-4xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-[42px]">
-                <CountUp value={total} format={inr} />
-              </span>
-              <span className="text-sm font-medium text-slate-500 sm:text-base">
-                {budget != null ? `of ${inr(budget)} spent` : 'spent this month'}
-              </span>
-            </div>
-
-            {budget != null && (
-              <>
-                <div className="relative mt-5 h-2.5 w-full overflow-hidden rounded-full bg-[#242429]">
-                  <div
-                    className={`h-full rounded-full transition-all duration-700 ease-out ${pctUsed > 100 ? 'bg-rose-600' : 'bg-[#f0be4a]'}`}
-                    style={{ width: `${Math.min(pctUsed, 100)}%` }}
-                  />
-                  <span
-                    className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-slate-900/90"
-                    style={{ left: `${Math.min(Math.max(pctMonth, 1), 99)}%` }}
-                    title={`${pctMonth}% of month gone`}
-                  />
+            {d.monthlyHistory?.length > 0 && (
+              <div className="panel space-y-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Previous monthly reports</h2>
+                  <p className="text-xs text-slate-500">Preserved financial summaries across monthly resets.</p>
                 </div>
-
-                <p className="mt-3 text-xs text-slate-500">
-                  <strong className="font-semibold text-slate-900">{pctUsed}%</strong> used · {pctMonth}% of month gone
-                </p>
-
-                <p className={`mt-2.5 text-sm font-medium ${
-                  budgetLeft < 0 ? 'text-rose-600' : pctUsed > pctMonth + 10 ? 'text-amber-600' : 'text-[#56c98e]'
-                }`}>
-                  {budgetLeft < 0
-                    ? `Over budget by ${inr(Math.abs(budgetLeft))}`
-                    : pctUsed > pctMonth + 10
-                      ? `Ahead of pace — ${inr(perDay)}/day left`
-                      : `On track — ${inr(perDay)}/day available`}
-                </p>
-              </>
-            )}
-          </div>
-
-          <div className="mt-7 grid grid-cols-3 divide-x divide-slate-200/80 border-t border-slate-200/80 pt-5">
-            <div className="pr-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Today</p>
-              <p className="mt-2 text-lg font-bold tabular-nums text-slate-900">
-                <CountUp value={Number(d.today)} format={inr} />
-              </p>
-            </div>
-            <div className="px-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Daily avg</p>
-              <p className="mt-2 text-lg font-bold tabular-nums text-slate-900">
-                <CountUp value={Number(d.dailyAverage)} format={inr} />
-              </p>
-            </div>
-            <div className="pl-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">VS {prevMonthShort}</p>
-              <p className="mt-2 text-lg font-bold tabular-nums text-slate-900">
-                <CountUp value={Number(d.lastMonth)} format={inr} />
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-5 lg:col-span-5">
-          <div className="panel flex-1 p-6">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-              Cash flow · {monthName}
-            </p>
-            <div className="mt-5 space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-sm text-slate-500">Income</span>
-                <span className="text-lg font-bold tabular-nums text-[#56c98e]">
-                  +<CountUp value={income} format={inr} />
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-sm text-slate-500">Spent</span>
-                <span className="text-lg font-bold tabular-nums text-slate-900">
-                  −<CountUp value={total} format={inr} />
-                </span>
-              </div>
-            </div>
-
-            <div className="my-5 border-t border-slate-200/80" />
-
-            <div className="flex items-start justify-between gap-4">
-              <span className="text-sm text-slate-500">Net saved</span>
-              <div className="text-right">
-                <p className={`text-lg font-bold tabular-nums ${netSaved >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
-                  {netSaved < 0 ? '−' : ''}<CountUp value={Math.abs(netSaved)} format={inr} />
-                </p>
-                <p className={`mt-0.5 text-xs font-semibold tabular-nums ${netSaved >= 0 ? 'text-[#56c98e]' : 'text-rose-600'}`}>
-                  {savingsRate}%
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="panel space-y-3 p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Habits today</p>
-                <p className="mt-1 text-lg font-bold tabular-nums text-slate-900">
-                  {habitsDone} / {habitsTotal} done
-                </p>
-              </div>
-              <NavLink to="/habits" className="text-xs font-medium text-slate-400 transition-colors hover:text-slate-900">
-                Manage ›
-              </NavLink>
-            </div>
-            {habitsTotal > 0 && (
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#242429]">
-                <div
-                  className="h-full rounded-full bg-[#56c98e] transition-all duration-500 ease-out"
-                  style={{ width: `${Math.round((habitsDone / habitsTotal) * 100)}%` }}
-                />
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-200/80 text-[11px] uppercase tracking-wider text-slate-500">
+                      <tr>
+                        <th className="py-2 pr-4 font-semibold">Month</th>
+                        <th className="py-2 pr-4 font-semibold">Income</th>
+                        <th className="py-2 pr-4 font-semibold">Expenses</th>
+                        <th className="py-2 pr-4 font-semibold">Savings Goal</th>
+                        <th className="py-2 font-semibold">Net Saved</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {d.monthlyHistory.map((h) => {
+                        const saved = Number(h.projectedSavings);
+                        const goalMet = Number(h.savingsTarget) > 0 && saved >= Number(h.savingsTarget);
+                        return (
+                          <tr key={h.id}>
+                            <td className="py-2.5 pr-4 font-medium text-slate-900">{h.month}</td>
+                            <td className="py-2.5 pr-4 text-[#0E5E5B]">{inr(h.totalIncome)}</td>
+                            <td className="py-2.5 pr-4 text-slate-700">{inr(h.totalExpenses)}</td>
+                            <td className="py-2.5 pr-4 text-[#b45309]">{inr(h.savingsTarget)}</td>
+                            <td className={`py-2.5 font-semibold ${saved >= 0 ? (goalMet ? 'text-[#0E5E5B]' : 'text-slate-900') : 'text-rose-600'}`}>
+                              {saved < 0 ? '−' : ''}{inr(Math.abs(saved))}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
-            {(d.habitsToday?.items?.length ?? 0) > 0 ? (
-              <div className="max-h-60 space-y-2 overflow-y-auto pr-1 sm:max-h-44 sm:space-y-1.5">
-                {d.habitsToday.items.map((h) => (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={async () => {
-                      const markingDone = !h.done;
-                      if (markingDone) {
-                        setJustDoneId(h.id);
-                        setTimeout(() => setJustDoneId((id) => (id === h.id ? null : id)), 700);
-                      }
-                      await run(`/habits/${h.id}/log`, h.done ? 'DELETE' : 'POST');
-                    }}
-                    className={`flex min-h-[44px] w-full touch-manipulation items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-all duration-300 active:scale-[0.98] sm:min-h-0 sm:rounded-lg sm:px-3 sm:py-2 sm:text-xs ${
-                      h.done
-                        ? 'border-emerald-500/30 bg-emerald-500/10 text-[#56c98e]'
-                        : 'border-slate-200/70 text-slate-700 hover:border-slate-300'
-                    } ${justDoneId === h.id ? 'habit-burst' : ''}`}
-                  >
-                    <span className={`truncate font-medium transition-opacity duration-300 ${h.done ? 'done-title opacity-85' : ''}`}>{h.title}</span>
-                    <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors duration-300 sm:rounded-md sm:px-2 sm:py-0.5 sm:text-[11px] ${
-                      h.done ? 'bg-emerald-500/20 text-[#56c98e]' : 'bg-slate-100 text-slate-600'
-                    }`}>
-                      {h.done ? (
-                        <>
-                          <svg className="habit-check h-3.5 w-3.5 sm:h-3 sm:w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
-                          </svg>
-                          Done
-                        </>
-                      ) : 'Mark done'}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <NavLink to="/habits" className="block text-xs text-slate-500 hover:text-slate-900">
-                No habits yet — add one to track daily ›
-              </NavLink>
-            )}
           </div>
+        )
+      )}
+      {tab === 'expenses' && <List key={`exp-${refreshKey}`} name="expenses" />}
+      {tab === 'incomes' && <List key={`inc-${refreshKey}`} name="incomes" />}
+    </div>
+  );
+}
+
+function PlanView({ refreshKey }) {
+  const [tab, setTab] = useState('tasks');
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Plan</h1>
+        <div className="flex rounded-xl bg-slate-200/70 p-1">
+          {[['tasks', 'Tasks'], ['goals', 'Goals'], ['habits', 'Habits'], ['calendar', 'Calendar']].map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setTab(k)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
+                tab === k ? 'bg-white font-semibold text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
+      {tab === 'calendar' ? <CalendarSection /> : <List key={`${tab}-${refreshKey}`} name={tab} />}
+    </div>
+  );
+}
 
-      <CalendarSection />
-
-      <div className="panel">
-        <div className="mb-4 flex items-center justify-between">
+function MeView() {
+  const { data: me } = useData('/me');
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  return (
+    <div className="space-y-6">
+      <div className="panel flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#0E5E5B] text-base font-semibold text-white">
+            {initialsOf(me?.name)}
+          </div>
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Spending by category</h2>
-            <p className="text-xs text-slate-500">Current month distribution</p>
+            <p className="text-base font-semibold text-slate-900">{me?.name || 'LifeSync User'}</p>
+            {me?.email && <p className="text-xs text-slate-500">{me.email}</p>}
           </div>
         </div>
-        {d.byCategory.length ? (
-          <InView height={260}><ResponsiveContainer height={260}>
-            <BarChart data={d.byCategory} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#2c2c31" />
-              <XAxis dataKey="name" tick={{ fill: '#98958e', fontSize: 12 }} axisLine={false} tickLine={false} />
-              <YAxis tickFormatter={(v) => `₹${Math.round(v / 100)}`} tick={{ fill: '#98958e', fontSize: 12 }} axisLine={false} tickLine={false} width={64} />
-              <Tooltip
-                formatter={(v) => [inr(v), 'Spent']}
-                contentStyle={{ borderRadius: '8px', border: '1px solid #2c2c31', boxShadow: '0 4px 12px rgba(15,23,42,0.06)', fontSize: '13px' }}
-              />
-              <Bar isAnimationActive={!reduced} animationDuration={1400} dataKey="amount" fill="#f0be4a" radius={[6, 6, 0, 0]} maxBarSize={48} />
-            </BarChart>
-          </ResponsiveContainer></InView>
-        ) : (
-          <p className="py-10 text-center text-sm text-slate-500">No expenses logged this month yet.</p>
-        )}
+        <button type="button" onClick={() => setConfirmLogout(true)} className="btn-secondary text-xs text-rose-600">
+          Log out
+        </button>
       </div>
-
-      {d.insights.length > 0 && (
-        <div className="panel space-y-2">
-          <h2 className="text-sm font-semibold text-slate-900">Insights</h2>
-          <ul className="space-y-1.5 text-sm text-slate-600">
-            {d.insights.map((i) => (
-              <li key={i} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" />
-                <span>{i}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {d.monthlyHistory?.length > 0 && (
-        <div className="panel space-y-3">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">Previous monthly reports</h2>
-            <p className="text-xs text-slate-500">Preserved financial summaries across monthly resets.</p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200/80 text-[11px] uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="py-2 pr-4 font-semibold">Month</th>
-                  <th className="py-2 pr-4 font-semibold">Income</th>
-                  <th className="py-2 pr-4 font-semibold">Expenses</th>
-                  <th className="py-2 pr-4 font-semibold">Savings Goal</th>
-                  <th className="py-2 font-semibold">Net Saved</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/50 tabular-nums">
-                {d.monthlyHistory.map((h) => {
-                  const saved = Number(h.projectedSavings);
-                  const goalMet = Number(h.savingsTarget) > 0 && saved >= Number(h.savingsTarget);
-                  return (
-                    <tr key={h.id}>
-                      <td className="py-2.5 pr-4 font-medium text-slate-900">{h.month}</td>
-                      <td className="py-2.5 pr-4 text-[#56c98e]">{inr(h.totalIncome)}</td>
-                      <td className="py-2.5 pr-4 text-slate-700">{inr(h.totalExpenses)}</td>
-                      <td className="py-2.5 pr-4 text-[#f0be4a]">{inr(h.savingsTarget)}</td>
-                      <td className={`py-2.5 font-semibold ${saved >= 0 ? (goalMet ? 'text-[#56c98e]' : 'text-slate-900') : 'text-rose-600'}`}>
-                        {saved < 0 ? '−' : ''}{inr(Math.abs(saved))}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {modal && (
-        <QuickEntryModal
-          mode={modal}
-          cats={cats}
-          todayIso={todayIso}
-          onClose={() => setModal(null)}
-          onSave={run}
+      <Settings />
+      {confirmLogout && (
+        <ConfirmModal
+          title="Log out"
+          message="Log out of LifeSync?"
+          confirmLabel="Log out"
+          onCancel={() => setConfirmLogout(false)}
+          onConfirm={() => {
+            sessionStorage.clear();
+            localStorage.clear();
+            location.assign('/');
+          }}
         />
       )}
     </div>
@@ -1197,43 +1539,114 @@ function Settings() {
   );
 }
 
-function AnimatedRoutes() {
+function AnimatedRoutes({ onQuickAdd, refreshKey }) {
   const { pathname } = useLocation();
   return (
     <div key={pathname} className="animate-view">
       <Routes>
-        <Route path="/" element={<Dashboard />} />
-        {Object.keys(pages).map((n) => <Route key={n} path={`/${n}`} element={<List key={n} name={n} />} />)}
-        <Route path="/settings" element={<Settings />} />
+        <Route path="/" element={<TodayView onQuickAdd={onQuickAdd} refreshKey={refreshKey} />} />
+        <Route path="/money" element={<MoneyView refreshKey={refreshKey} />} />
+        <Route path="/plan" element={<PlanView refreshKey={refreshKey} />} />
+        <Route path="/me" element={<MeView />} />
+        {Object.keys(pages).map((n) => <Route key={n} path={`/${n}`} element={<List key={`${n}-${refreshKey}`} name={n} />} />)}
+        <Route path="/settings" element={<MeView />} />
       </Routes>
     </div>
   );
 }
 
-const NAV_ITEMS = [
-  ['/', 'Dashboard'],
-  ['/expenses', 'Expenses'],
-  ['/incomes', 'Income'],
-  ['/tasks', 'Tasks'],
-  ['/goals', 'Goals'],
-  ['/habits', 'Habits'],
+const COMPACT_TABS = [
+  ['/', 'Today', Icons.Today],
+  ['/money', 'Money', Icons.Money],
+  ['/plan', 'Plan', Icons.Plan],
+  ['/me', 'Me', Icons.Me],
 ];
 
-function Nav() {
+function DesktopRail({ onOpenAdd }) {
   return (
-    <nav className="no-scrollbar flex items-center gap-5 overflow-x-auto sm:gap-7">
-      {NAV_ITEMS.map(([to, label]) => (
+    <aside className="hidden md:flex md:w-[72px] md:shrink-0 md:flex-col md:items-center md:gap-2 md:border-r md:border-slate-200/80 md:bg-white md:py-4">
+      <NavLink to="/" className="mb-3" aria-label="LifeSync Home">
+        <BrandMark />
+      </NavLink>
+      {COMPACT_TABS.slice(0, 2).map(([to, label, Icon]) => (
         <NavLink
           key={to}
           to={to}
           end={to === '/'}
           className={({ isActive }) =>
-            `whitespace-nowrap text-sm font-medium transition-colors ${
-              isActive ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'
+            `flex w-14 flex-col items-center gap-1 rounded-xl py-2 text-[11px] transition-colors ${
+              isActive ? 'bg-[#0E5E5B]/10 font-semibold text-[#0E5E5B]' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
             }`
           }
         >
-          {label}
+          <Icon />
+          <span>{label}</span>
+        </NavLink>
+      ))}
+      <button
+        type="button"
+        onClick={() => onOpenAdd(null)}
+        aria-label="Add anything"
+        className="my-2 flex h-12 w-12 touch-manipulation items-center justify-center rounded-2xl bg-[#E39B2F] text-[#18202A] shadow-md transition-transform hover:scale-105 active:scale-95"
+      >
+        <Icons.Plus />
+      </button>
+      {COMPACT_TABS.slice(2).map(([to, label, Icon]) => (
+        <NavLink
+          key={to}
+          to={to}
+          className={({ isActive }) =>
+            `flex w-14 flex-col items-center gap-1 rounded-xl py-2 text-[11px] transition-colors ${
+              isActive ? 'bg-[#0E5E5B]/10 font-semibold text-[#0E5E5B]' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+            }`
+          }
+        >
+          <Icon />
+          <span>{label}</span>
+        </NavLink>
+      ))}
+    </aside>
+  );
+}
+
+function MobileTabBar({ onOpenAdd }) {
+  return (
+    <nav className="fixed right-0 bottom-0 left-0 z-30 flex items-center justify-around border-t border-slate-200/80 bg-white px-2 pt-2 pb-3 md:hidden" aria-label="Main">
+      {COMPACT_TABS.slice(0, 2).map(([to, label, Icon]) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={to === '/'}
+          className={({ isActive }) =>
+            `flex w-14 touch-manipulation flex-col items-center gap-0.5 text-[11px] transition-colors ${
+              isActive ? 'font-semibold text-[#0E5E5B]' : 'text-slate-500'
+            }`
+          }
+        >
+          <Icon />
+          <span>{label}</span>
+        </NavLink>
+      ))}
+      <button
+        type="button"
+        onClick={() => onOpenAdd(null)}
+        aria-label="Add anything"
+        className="-mt-6 flex h-[52px] w-[52px] touch-manipulation items-center justify-center rounded-2xl bg-[#E39B2F] text-[#18202A] shadow-lg shadow-[#E39B2F]/40 transition-transform active:scale-95"
+      >
+        <Icons.Plus />
+      </button>
+      {COMPACT_TABS.slice(2).map(([to, label, Icon]) => (
+        <NavLink
+          key={to}
+          to={to}
+          className={({ isActive }) =>
+            `flex w-14 touch-manipulation flex-col items-center gap-0.5 text-[11px] transition-colors ${
+              isActive ? 'font-semibold text-[#0E5E5B]' : 'text-slate-500'
+            }`
+          }
+        >
+          <Icon />
+          <span>{label}</span>
         </NavLink>
       ))}
     </nav>
@@ -1247,82 +1660,88 @@ function initialsOf(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function UserMenu() {
+function TopBar({ onOpenPalette }) {
   const { data: me } = useData('/me');
-  const [open, setOpen] = useState(false);
-  const [confirmLogout, setConfirmLogout] = useState(false);
-  const menuRef = useRef(null);
-
-  useEffect(() => {
-    const onDoc = (e) => {
-      if (menuRef.current && !menuRef.current.contains(e.target)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, []);
-
   return (
-    <div ref={menuRef} className="relative ml-auto shrink-0">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:text-slate-900"
-        aria-label="Account menu"
-        aria-expanded={open}
-      >
-        {initialsOf(me?.name)}
-      </button>
-      {open && (
-        <div className="absolute right-0 mt-2 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
-          {me?.name && (
-            <div className="border-b border-slate-200/80 px-3 py-2">
-              <p className="truncate text-xs font-semibold text-slate-900">{me.name}</p>
-              {me.email && <p className="truncate text-[11px] text-slate-500">{me.email}</p>}
-            </div>
-          )}
-          <NavLink
-            to="/settings"
-            onClick={() => setOpen(false)}
-            className="block rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
-          >
-            Settings
-          </NavLink>
-          <button
-            type="button"
-            className="block w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50"
-            onClick={() => {
-              setOpen(false);
-              setConfirmLogout(true);
-            }}
-          >
-            Log out
-          </button>
-        </div>
-      )}
-      {confirmLogout && (
-        <ConfirmModal
-          title="Log out"
-          message="Log out of LifeSync?"
-          confirmLabel="Log out"
-          onCancel={() => setConfirmLogout(false)}
-          onConfirm={() => {
-            sessionStorage.clear();
-            localStorage.clear();
-            location.assign('/');
-          }}
-        />
-      )}
-    </div>
+    <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-[#EEF1F4]/90 backdrop-blur">
+      <div className="mx-auto flex max-w-5xl items-center gap-2.5 px-4 py-3 sm:px-6">
+        <button
+          type="button"
+          onClick={onOpenPalette}
+          aria-label="Search or run a command"
+          className="flex flex-1 touch-manipulation items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-left text-sm text-slate-500 shadow-xs ring-1 ring-slate-200/80 transition-colors hover:ring-[#0E5E5B]/40"
+        >
+          <Icons.Search />
+          <span className="truncate">Search or jump to…</span>
+          <span className="ml-auto hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-500 sm:inline">/</span>
+        </button>
+        <NavLink
+          to="/me"
+          aria-label="Profile"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0E5E5B] text-xs font-semibold text-white shadow-xs transition-transform hover:scale-105"
+        >
+          {initialsOf(me?.name)}
+        </NavLink>
+      </div>
+    </header>
   );
 }
 
-function Shell() {
+function Shell({ onQuickAdd, refreshKey }) {
   const { pathname } = useLocation();
   const main = useReveal(pathname);
   return (
-    <main ref={main} className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <AnimatedRoutes />
+    <main ref={main} className="mx-auto w-full max-w-5xl px-4 pt-4 pb-28 sm:px-6 md:py-6">
+      <AnimatedRoutes onQuickAdd={onQuickAdd} refreshKey={refreshKey} />
     </main>
+  );
+}
+
+function AppShell() {
+  const [sheetState, setSheetState] = useState({ open: false, mode: null });
+  const [palOpen, setPalOpen] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setSheetState({ open: false, mode: null });
+        setPalOpen(false);
+      }
+      const tag = document.activeElement?.tagName;
+      if (!/INPUT|TEXTAREA|SELECT/.test(tag) && (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'))) {
+        e.preventDefault();
+        setPalOpen(true);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  const openAdd = (mode = null) => setSheetState({ open: true, mode });
+
+  return (
+    <div className="flex min-h-screen bg-[#EEF1F4]">
+      <DesktopRail onOpenAdd={openAdd} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar onOpenPalette={() => setPalOpen(true)} />
+        <Shell onQuickAdd={openAdd} refreshKey={refreshKey} />
+      </div>
+      <MobileTabBar onOpenAdd={openAdd} />
+      {sheetState.open && (
+        <AddAnythingSheet
+          initialMode={sheetState.mode}
+          onClose={() => setSheetState({ open: false, mode: null })}
+          onSaved={() => setRefreshKey((k) => k + 1)}
+        />
+      )}
+      {palOpen && (
+        <CommandPalette
+          onClose={() => setPalOpen(false)}
+          onQuickAdd={(m) => openAdd(m)}
+        />
+      )}
+    </div>
   );
 }
 
@@ -1331,17 +1750,7 @@ function App() {
   if (!sessionStorage.token) return <Auth />;
   return (
     <BrowserRouter>
-      <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-slate-50/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center gap-6 px-4 py-3 sm:px-6 lg:px-8">
-          <NavLink to="/" className="flex shrink-0 items-center gap-2.5">
-            <BrandMark />
-            <span className="text-base font-semibold tracking-tight text-slate-900">LifeSync</span>
-          </NavLink>
-          <Nav />
-          <UserMenu />
-        </div>
-      </header>
-      <Shell />
+      <AppShell />
     </BrowserRouter>
   );
 }
