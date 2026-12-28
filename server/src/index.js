@@ -211,6 +211,11 @@ app.post('/api/habits/:id/log', async (req, res) => {
   await db.habitLog.upsert({ where: { habitId_date: key }, create: key, update: {} });
   res.json({ ok: true });
 });
+app.delete('/api/habits/:id/log', async (req, res) => {
+  if (!(await db.habit.findFirst({ where: { id: req.params.id, userId: req.userId } }))) throw fail(404, 'Not found');
+  await db.habitLog.deleteMany({ where: { habitId: req.params.id, date: new Date(today()) } });
+  res.json({ ok: true });
+});
 app.get('/api/categories', async (req, res) => res.json(await db.category.findMany({ where: { userId: req.userId }, orderBy: { name: 'asc' } })));
 app.put('/api/budget', async (req, res) => {
   const data = { userId: req.userId, month: today().slice(0, 7) };
@@ -261,7 +266,7 @@ app.get('/api/dashboard', async (req, res) => {
     db.budget.findUnique({ where: { userId_month: { userId, month } } }),
     db.expense.aggregate({ where: { userId, date: new Date(todayStr) }, _sum: { amount: true } }),
     db.category.findMany({ where: { userId } }),
-    db.habit.findMany({ where: { userId }, select: { id: true, logs: { where: { date: new Date(todayStr) }, select: { habitId: true } } } }),
+    db.habit.findMany({ where: { userId }, orderBy: { title: 'asc' }, select: { id: true, title: true, logs: { where: { date: new Date(todayStr) }, select: { habitId: true } } } }),
     db.monthlyFinancialSummary.findMany({ where: { userId, month: { lt: month } }, orderBy: { month: 'desc' }, take: 6 }),
   ]);
   const byCategory = spent.map((s) => ({ name: cats.find((c) => c.id === s.categoryId).name, amount: Number(s._sum.amount) })).sort((a, b) => b.amount - a.amount);
@@ -271,7 +276,11 @@ app.get('/api/dashboard', async (req, res) => {
   if (byCategory[0]) insights.push(`${byCategory[0].name} is your biggest category this month.`);
   if (last && total > last) insights.push('You have already spent more than in all of last month.');
   if (budget && total > Number(budget.amount) * 0.8) insights.push('You have used over 80% of this month’s budget.');
-  const habitsToday = { done: habits.filter((h) => h.logs.length > 0).length, total: habits.length };
+  const habitsToday = {
+    done: habits.filter((h) => h.logs.length > 0).length,
+    total: habits.length,
+    items: habits.map((h) => ({ id: h.id, title: h.title, done: h.logs.length > 0 })),
+  };
   res.json({ userName: user?.name ?? '', total, today: todays._sum.amount ?? 0, income: income._sum.amount ?? 0, budget: budget?.amount ?? null, dailyAverage: total / Number(todayStr.slice(8)), lastMonth: last, byCategory, insights, habitsToday, savings, alerts, monthlyHistory });
 });
 app.get('/api/calendar', async (req, res) => {

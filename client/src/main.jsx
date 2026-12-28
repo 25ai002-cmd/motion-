@@ -796,17 +796,46 @@ function Dashboard() {
             </div>
           </div>
 
-          <NavLink to="/habits" className="panel block p-5 transition-colors hover:border-slate-300">
+          <div className="panel space-y-3 p-5">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Habits today</p>
-                <p className="mt-2 text-lg font-bold tabular-nums text-slate-900">
+                <p className="mt-1 text-lg font-bold tabular-nums text-slate-900">
                   {habitsDone} / {habitsTotal} done
                 </p>
               </div>
-              <span className="text-xs font-medium text-slate-400">View ›</span>
+              <NavLink to="/habits" className="text-xs font-medium text-slate-400 transition-colors hover:text-slate-900">
+                Manage ›
+              </NavLink>
             </div>
-          </NavLink>
+            {(d.habitsToday?.items?.length ?? 0) > 0 ? (
+              <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                {d.habitsToday.items.map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => run(`/habits/${h.id}/log`, h.done ? 'DELETE' : 'POST')}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                      h.done
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-[#56c98e]'
+                        : 'border-slate-200/70 text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <span className={`truncate font-medium ${h.done ? 'line-through opacity-80' : ''}`}>{h.title}</span>
+                    <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                      h.done ? 'bg-emerald-500/20 text-[#56c98e]' : 'bg-slate-100 text-slate-600'
+                    }`}>
+                      {h.done ? '✓ Done' : 'Mark done'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <NavLink to="/habits" className="block text-xs text-slate-500 hover:text-slate-900">
+                No habits yet — add one to track daily ›
+              </NavLink>
+            )}
+          </div>
         </div>
       </div>
 
