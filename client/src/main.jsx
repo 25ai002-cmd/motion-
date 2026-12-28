@@ -651,7 +651,7 @@ function AddAnythingSheet({ initialMode = null, onClose, onSaved }) {
   );
 }
 
-function CommandPalette({ onClose, onQuickAdd }) {
+function CommandPalette({ onClose }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
@@ -661,19 +661,6 @@ function CommandPalette({ onClose, onQuickAdd }) {
   const goals = useData('/goals?page=1').data ?? [];
   const habits = useData('/habits?page=1').data ?? [];
   const cats = useData('/categories').data ?? [];
-
-  const actions = [
-    { kind: 'cmd', label: 'Today', hint: 'G T', run: () => navigate('/') },
-    { kind: 'cmd', label: 'Money & Smart Savings', hint: 'G M', run: () => navigate('/money') },
-    { kind: 'cmd', label: 'Plan (Tasks, Goals, Habits)', hint: 'G P', run: () => navigate('/plan') },
-    { kind: 'cmd', label: 'Add expense', hint: 'E', run: () => onQuickAdd('expenses') },
-    { kind: 'cmd', label: 'Add income', hint: 'I', run: () => onQuickAdd('incomes') },
-    { kind: 'cmd', label: 'New task', hint: 'T', run: () => onQuickAdd('tasks') },
-    { kind: 'cmd', label: 'New habit', hint: 'H', run: () => onQuickAdd('habits') },
-    { kind: 'cmd', label: 'Expenses list', hint: '', run: () => navigate('/expenses') },
-    { kind: 'cmd', label: 'Income list', hint: '', run: () => navigate('/incomes') },
-    { kind: 'cmd', label: 'Me & Settings', hint: 'G S', run: () => navigate('/me') },
-  ];
 
   const rawQ = q.trim().toLowerCase();
   const todayIso = localTodayIso();
@@ -688,63 +675,60 @@ function CommandPalette({ onClose, onQuickAdd }) {
     }
   };
 
-  const dataResults = searchQ
-    ? [
-        ...exp.map((e) => {
-          const cat = cats.find((c) => c.id === e.categoryId)?.name ?? 'Expense';
-          const d = e.date?.slice(0, 10) ?? '';
-          return {
-            kind: 'Expense',
-            label: e.note || cat,
-            sub: `${cat} · ${d}`,
-            amount: inr(e.amount),
-            hay: `${e.note ?? ''} ${cat} ${formatDateSearch(d)}`.toLowerCase(),
-            run: () => navigate('/expenses'),
-          };
-        }),
-        ...inc.map((i) => {
-          const d = i.date?.slice(0, 10) ?? '';
-          return {
-            kind: 'Income',
-            label: i.note || i.category || 'Income',
-            sub: `${i.category || 'Salary'} · ${d}`,
-            amount: `+${inr(i.amount)}`,
-            hay: `${i.note ?? ''} ${i.category ?? ''} ${formatDateSearch(d)}`.toLowerCase(),
-            run: () => navigate('/incomes'),
-          };
-        }),
-        ...tasks.map((t) => {
-          const d = t.due?.slice(0, 10) ?? '';
-          return {
-            kind: 'Task',
-            label: t.title,
-            sub: d ? `Due ${d} · ${t.priority}` : t.priority,
-            hay: `${t.title ?? ''} ${t.priority ?? ''} ${formatDateSearch(d)}`.toLowerCase(),
-            run: () => navigate('/tasks'),
-          };
-        }),
-        ...goals.map((g) => {
-          const d = g.deadline?.slice(0, 10) ?? '';
-          return {
-            kind: 'Goal',
-            label: g.title,
-            sub: d ? `Deadline ${d} · ${g.progress}%` : `${g.progress}%`,
-            hay: `${g.title ?? ''} ${formatDateSearch(d)}`.toLowerCase(),
-            run: () => navigate('/goals'),
-          };
-        }),
-        ...habits.map((h) => ({
-          kind: 'Habit',
-          label: h.title,
-          sub: `${h.streak ?? 0}-day streak`,
-          hay: (h.title ?? '').toLowerCase(),
-          run: () => navigate('/habits'),
-        })),
-      ].filter((r) => r.hay.includes(searchQ))
-    : [];
+  const allItems = [
+    ...exp.map((e) => {
+      const cat = cats.find((c) => c.id === e.categoryId)?.name ?? 'Expense';
+      const d = e.date?.slice(0, 10) ?? '';
+      return {
+        kind: 'Expense',
+        label: e.note || cat,
+        sub: `${cat} · ${d}`,
+        amount: inr(e.amount),
+        hay: `${e.note ?? ''} ${cat} ${formatDateSearch(d)}`.toLowerCase(),
+        run: () => navigate('/expenses'),
+      };
+    }),
+    ...inc.map((i) => {
+      const d = i.date?.slice(0, 10) ?? '';
+      return {
+        kind: 'Income',
+        label: i.note || i.category || 'Income',
+        sub: `${i.category || 'Salary'} · ${d}`,
+        amount: `+${inr(i.amount)}`,
+        hay: `${i.note ?? ''} ${i.category ?? ''} ${formatDateSearch(d)}`.toLowerCase(),
+        run: () => navigate('/incomes'),
+      };
+    }),
+    ...tasks.map((t) => {
+      const d = t.due?.slice(0, 10) ?? '';
+      return {
+        kind: 'Task',
+        label: t.title,
+        sub: d ? `Due ${d} · ${t.priority}` : t.priority,
+        hay: `${t.title ?? ''} ${t.priority ?? ''} ${formatDateSearch(d)}`.toLowerCase(),
+        run: () => navigate('/tasks'),
+      };
+    }),
+    ...goals.map((g) => {
+      const d = g.deadline?.slice(0, 10) ?? '';
+      return {
+        kind: 'Goal',
+        label: g.title,
+        sub: d ? `Deadline ${d} · ${g.progress}%` : `${g.progress}%`,
+        hay: `${g.title ?? ''} ${formatDateSearch(d)}`.toLowerCase(),
+        run: () => navigate('/goals'),
+      };
+    }),
+    ...habits.map((h) => ({
+      kind: 'Habit',
+      label: h.title,
+      sub: `${h.streak ?? 0}-day streak`,
+      hay: (h.title ?? '').toLowerCase(),
+      run: () => navigate('/habits'),
+    })),
+  ];
 
-  const cmdResults = actions.filter((a) => !searchQ || a.label.toLowerCase().includes(searchQ));
-  const combined = [...dataResults, ...cmdResults];
+  const results = searchQ ? allItems.filter((r) => r.hay.includes(searchQ)) : allItems.slice(0, 12);
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-[#18202A]/40 p-3 pt-12 backdrop-blur-[2px] sm:p-4 sm:pt-16" onClick={onClose}>
@@ -761,11 +745,11 @@ function CommandPalette({ onClose, onQuickAdd }) {
             value={q}
             onChange={(e) => { setQ(e.target.value); setIdx(0); }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, Math.max(0, combined.length - 1))); }
+              if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, Math.max(0, results.length - 1))); }
               if (e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(i - 1, 0)); }
-              if (e.key === 'Enter' && combined[idx]) { combined[idx].run(); onClose(); }
+              if (e.key === 'Enter' && results[idx]) { results[idx].run(); onClose(); }
             }}
-            placeholder="Search name (e.g. studs), date (2026-12-28)…"
+            placeholder="Search by name (e.g. studs) or date (2026-12-28)…"
             className="!border-0 !px-1 !py-1.5 !ring-0"
             autoFocus
           />
@@ -776,14 +760,18 @@ function CommandPalette({ onClose, onQuickAdd }) {
           )}
         </div>
         <ul className="max-h-80 overflow-y-auto p-2">
-          {combined.length === 0 ? (
+          {results.length === 0 ? (
             <li className="space-y-3 px-3 py-6 text-center">
-              <p className="text-sm text-slate-500">No results found for “{q}”</p>
-              <button type="button" onClick={() => setQ('')} className="btn-secondary !min-h-[34px] !px-3 !py-1 text-xs">
-                ← Back to all commands
-              </button>
+              <p className="text-sm text-slate-500">
+                {searchQ ? `No results found for “${q}”` : 'No entries yet.'}
+              </p>
+              {searchQ && (
+                <button type="button" onClick={() => setQ('')} className="btn-secondary !min-h-[34px] !px-3 !py-1 text-xs">
+                  ← Back
+                </button>
+              )}
             </li>
-          ) : combined.map((a, i) => (
+          ) : results.map((a, i) => (
             <li key={`${a.kind}-${a.label}-${a.sub ?? i}`}>
               <button
                 type="button"
@@ -794,20 +782,16 @@ function CommandPalette({ onClose, onQuickAdd }) {
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    {a.kind !== 'cmd' && (
-                      <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-                        {a.kind}
-                      </span>
-                    )}
+                    <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                      {a.kind}
+                    </span>
                     <span className="truncate font-medium">{a.label}</span>
                   </div>
                   {a.sub && <p className="mt-0.5 truncate text-xs text-slate-500">{a.sub}</p>}
                 </div>
-                {a.amount ? (
+                {a.amount && (
                   <span className="shrink-0 font-mono text-xs font-semibold tabular-nums">{a.amount}</span>
-                ) : a.hint ? (
-                  <span className="shrink-0 font-mono text-[11px] text-slate-400">{a.hint}</span>
-                ) : null}
+                )}
               </button>
             </li>
           ))}
@@ -1782,8 +1766,7 @@ function TopBar({ onOpenPalette }) {
           className="flex flex-1 touch-manipulation items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-left text-sm text-slate-500 shadow-xs ring-1 ring-slate-200/80 transition-colors hover:ring-[#0E5E5B]/40"
         >
           <Icons.Search />
-          <span className="truncate">Search or jump to…</span>
-          <span className="ml-auto hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-500 sm:inline">/</span>
+          <span className="truncate">Search by name or date…</span>
         </button>
         <NavLink
           to="/me"
@@ -1848,7 +1831,6 @@ function AppShell() {
       {palOpen && (
         <CommandPalette
           onClose={() => setPalOpen(false)}
-          onQuickAdd={(m) => openAdd(m)}
         />
       )}
     </div>
