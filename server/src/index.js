@@ -6,12 +6,14 @@ import { z } from 'zod';
 import { PrismaClient } from '@prisma/client';
 import { today, monthRange, streak } from './lib.js';
 
-const { JWT_SECRET, FRONTEND_URL, PORT = 4000, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
+export function createApp() {
+const { JWT_SECRET, FRONTEND_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
 if (!JWT_SECRET || !FRONTEND_URL) throw new Error('Set JWT_SECRET and FRONTEND_URL');
 const frontendOrigin = FRONTEND_URL.replace(/\/$/, '');
 const defaultCategories = ['Food', 'Travel', 'Education', 'Bills', 'Shopping', 'Health', 'Fun', 'Other'];
 BigInt.prototype.toJSON = function () { return Number(this); };
-const db = new PrismaClient();
+const dbUrl = process.env.NETLIFY_DB_URL || process.env.DATABASE_URL;
+const db = new PrismaClient(dbUrl ? { datasources: { db: { url: dbUrl } } } : undefined);
 const app = express();
 app.set('trust proxy', 1);
 app.use(helmet(), cors({ origin: frontendOrigin }), express.json({ limit: '50kb' }));
@@ -133,16 +135,22 @@ app.put('/api/budget', async (req, res) => {
   await db.budget.upsert({ where: { userId_month: data }, create: { ...data, amount: value }, update: { amount: value } });
   res.json({ ok: true });
 });
+app.get('/api/me', async (req, res) => {
+  const user = await db.user.findUnique({ where: { id: req.userId }, select: { name: true, email: true } });
+  res.json(user ?? { name: '', email: '' });
+});
 app.get('/api/dashboard', async (req, res) => {
-  const userId = req.userId, month = today().slice(0, 7), range = monthRange(month);
+  const userId = req.userId, todayStr = today(), month = todayStr.slice(0, 7), range = monthRange(month);
   const prevMonth = new Date(range.gte.getTime() - 1).toISOString().slice(0, 7);
-  const [spent, previous, income, budget, todays, cats] = await Promise.all([
+  const [user, spent, previous, income, budget, todays, cats, habits] = await Promise.all([
+    db.user.findUnique({ where: { id: userId }, select: { name: true } }),
     db.expense.groupBy({ by: ['categoryId'], where: { userId, date: range }, _sum: { amount: true } }),
     db.expense.aggregate({ where: { userId, date: monthRange(prevMonth) }, _sum: { amount: true } }),
     db.income.aggregate({ where: { userId, date: range }, _sum: { amount: true } }),
     db.budget.findUnique({ where: { userId_month: { userId, month } } }),
-    db.expense.aggregate({ where: { userId, date: new Date(today()) }, _sum: { amount: true } }),
+    db.expense.aggregate({ where: { userId, date: new Date(todayStr) }, _sum: { amount: true } }),
     db.category.findMany({ where: { userId } }),
+    db.habit.findMany({ where: { userId }, select: { id: true, logs: { where: { date: new Date(todayStr) }, select: { habitId: true } } } }),
   ]);
   const byCategory = spent.map((s) => ({ name: cats.find((c) => c.id === s.categoryId).name, amount: Number(s._sum.amount) })).sort((a, b) => b.amount - a.amount);
   const total = byCategory.reduce((n, c) => n + c.amount, 0);
@@ -151,7 +159,8 @@ app.get('/api/dashboard', async (req, res) => {
   if (byCategory[0]) insights.push(`${byCategory[0].name} is your biggest category this month.`);
   if (last && total > last) insights.push('You have already spent more than in all of last month.');
   if (budget && total > Number(budget.amount) * 0.8) insights.push('You have used over 80% of this month’s budget.');
-  res.json({ total, today: todays._sum.amount ?? 0, income: income._sum.amount ?? 0, budget: budget?.amount ?? null, dailyAverage: total / Number(today().slice(8)), lastMonth: last, byCategory, insights });
+  const habitsToday = { done: habits.filter((h) => h.logs.length > 0).length, total: habits.length };
+  res.json({ userName: user?.name ?? '', total, today: todays._sum.amount ?? 0, income: income._sum.amount ?? 0, budget: budget?.amount ?? null, dailyAverage: total / Number(todayStr.slice(8)), lastMonth: last, byCategory, insights, habitsToday });
 });
 app.get('/api/calendar', async (req, res) => {
   const period = z.enum(['week', 'month', 'year']).default('month').parse(req.query.period);
@@ -217,4 +226,8 @@ app.use((err, req, res, next) => {
   if (!err.status) console.error(err);
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong' });
 });
-app.listen(PORT);
+return app;
+}
+if (!process.env.NETLIFY && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
+  createApp().listen(process.env.PORT || 4000);
+}

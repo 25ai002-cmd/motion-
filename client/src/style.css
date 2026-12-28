@@ -58,6 +58,13 @@
   @apply inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors duration-200 hover:bg-slate-800 hover:shadow-sm active:translate-y-0 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50;
 }
 
+.btn-accent {
+  @apply inline-flex items-center justify-center rounded-lg bg-[#f0be4a] px-4 py-2 text-sm font-semibold text-[#0f0f11] shadow-xs transition-colors duration-200 hover:bg-[#f5ca63] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
 .btn-secondary {
   @apply inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition-colors duration-200 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 active:translate-y-0 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40;
 }
