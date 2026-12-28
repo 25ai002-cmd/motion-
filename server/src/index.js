@@ -363,8 +363,8 @@ app.post('/api/ai/insights', aiLimiter, async (req, res) => {
     `Protected Savings Goal: ₹${(metrics.savingsTarget / 100).toFixed(0)}`,
     `Projected Savings: ₹${(metrics.projectedSavings / 100).toFixed(0)}`,
     `Remaining Spending Budget: ₹${(metrics.remainingBudget / 100).toFixed(0)}`,
-    question ? `User question: ${question}` : 'Give 2-3 concise, practical insights based on their monthly summary.',
-    'Reply concisely in plain text or short bullets.',
+    question ? `User question: ${question}` : 'Give 2-3 simple, friendly tips based on their monthly summary.',
+    'Reply in very simple, everyday English that anyone can understand easily. Keep it short (2-3 plain sentences, no markdown symbols like * or # so it sounds natural when spoken aloud).',
   ].join('\n');
   const aiModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   try {

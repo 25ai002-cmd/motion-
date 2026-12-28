@@ -1247,18 +1247,81 @@ function TodayView({ onQuickAdd, refreshKey }) {
   );
 }
 
+function pickFemaleVoice() {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) return null;
+  const preferred = /heera|veena|google uk english female|aria|jenny|sonia|samantha|zira|karen|moira|natasha|female/i;
+  return (
+    voices.find((v) => /en[-_](IN|GB|US)/i.test(v.lang) && preferred.test(v.name)) ||
+    voices.find((v) => preferred.test(v.name)) ||
+    voices.find((v) => /en[-_](IN|GB|US)/i.test(v.lang)) ||
+    voices[0]
+  );
+}
+
 function AiHelpChatbot() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(true);
   const [msgs, setMsgs] = useState([
     { role: 'bot', text: 'Hi! Ask me anything about your monthly budget, savings goal, or how to use LifeSync.' },
   ]);
   const endRef = useRef(null);
+  const recRef = useRef(null);
+  const hasSpeechRec = typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
 
   useEffect(() => {
     if (open) endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [msgs, open]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+    }
+    return () => {
+      recRef.current?.stop();
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    };
+  }, []);
+
+  function speak(text) {
+    if (!voiceOn || typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/[*#_`]/g, ''));
+    const v = pickFemaleVoice();
+    if (v) u.voice = v;
+    u.lang = v?.lang || 'en-IN';
+    u.pitch = 1.08;
+    u.rate = 0.98;
+    window.speechSynthesis.speak(u);
+  }
+
+  function toggleMic() {
+    if (!hasSpeechRec) return;
+    if (listening) {
+      recRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const rec = new SR();
+    rec.lang = 'en-IN';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      const transcript = e.results?.[0]?.[0]?.transcript?.trim();
+      setListening(false);
+      if (transcript) ask(transcript);
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    recRef.current = rec;
+    setListening(true);
+    rec.start();
+  }
 
   async function ask(text) {
     const q = (text ?? input).trim();
@@ -1270,8 +1333,11 @@ function AiHelpChatbot() {
       const res = await api('/ai/insights', 'POST', { question: q });
       const reply = res.summary || res.message || 'No response available.';
       setMsgs((m) => [...m, { role: 'bot', text: reply }]);
+      speak(reply);
     } catch (e) {
-      setMsgs((m) => [...m, { role: 'bot', text: e.message || 'Could not reach AI assistant.' }]);
+      const errText = e.message || 'Could not reach AI assistant.';
+      setMsgs((m) => [...m, { role: 'bot', text: errText }]);
+      speak(errText);
     } finally {
       setBusy(false);
     }
@@ -1288,11 +1354,34 @@ function AiHelpChatbot() {
           <div className="flex items-center justify-between bg-[#0E5E5B] px-4 py-3 text-white">
             <div>
               <p className="text-sm font-semibold">LifeSync AI Help</p>
-              <p className="text-[11px] opacity-80">Budget insights & app guide</p>
+              <p className="text-[11px] opacity-80">Voice & simple answers</p>
             </div>
-            <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-2 py-1 text-xs hover:bg-white/15" aria-label="Close chat">
-              ✕
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !voiceOn;
+                  setVoiceOn(next);
+                  if (!next && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+                }}
+                className="rounded-lg px-2 py-1 text-xs hover:bg-white/15"
+                title={voiceOn ? 'Mute voice replies' : 'Enable voice replies'}
+                aria-label={voiceOn ? 'Mute voice' : 'Enable voice'}
+              >
+                {voiceOn ? '🔊' : '🔇'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+                }}
+                className="rounded-lg px-2 py-1 text-xs hover:bg-white/15"
+                aria-label="Close chat"
+              >
+                ✕
+              </button>
+            </div>
           </div>
           <div className="flex-1 space-y-2.5 overflow-y-auto p-3 text-xs">
             {msgs.map((m, i) => (
@@ -1325,12 +1414,31 @@ function AiHelpChatbot() {
           </div>
           <form
             onSubmit={(e) => { e.preventDefault(); ask(); }}
-            className="flex items-center gap-2 border-t border-slate-200 p-2.5"
+            className="flex items-center gap-1.5 border-t border-slate-200 p-2.5"
           >
+            {hasSpeechRec && (
+              <button
+                type="button"
+                onClick={toggleMic}
+                aria-label={listening ? 'Stop listening' : 'Speak your question'}
+                title={listening ? 'Listening… tap to stop' : 'Speak your question'}
+                className={`flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded-xl border transition-colors ${
+                  listening
+                    ? 'animate-pulse border-rose-300 bg-rose-50 text-rose-600'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-[#0E5E5B]/40 hover:text-[#0E5E5B]'
+                }`}
+              >
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  <line x1="12" x2="12" y1="19" y2="22" />
+                </svg>
+              </button>
+            )}
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask anything…"
+              placeholder={listening ? 'Listening…' : 'Ask or tap mic…'}
               className="!py-2 !text-base sm:!text-xs"
             />
             <button type="submit" disabled={busy || !input.trim()} className="btn-primary !min-h-[38px] shrink-0 !px-3 !py-1.5 text-xs">
