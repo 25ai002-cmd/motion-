@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Component, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
@@ -655,49 +655,159 @@ function CommandPalette({ onClose, onQuickAdd }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
+  const exp = useData('/expenses?page=1').data ?? [];
+  const inc = useData('/incomes?page=1').data ?? [];
+  const tasks = useData('/tasks?page=1').data ?? [];
+  const goals = useData('/goals?page=1').data ?? [];
+  const habits = useData('/habits?page=1').data ?? [];
+  const cats = useData('/categories').data ?? [];
+
   const actions = [
-    { label: 'Today', hint: 'G T', run: () => navigate('/') },
-    { label: 'Money & Smart Savings', hint: 'G M', run: () => navigate('/money') },
-    { label: 'Plan (Tasks, Goals, Habits)', hint: 'G P', run: () => navigate('/plan') },
-    { label: 'Add expense', hint: 'E', run: () => onQuickAdd('expenses') },
-    { label: 'Add income', hint: 'I', run: () => onQuickAdd('incomes') },
-    { label: 'New task', hint: 'T', run: () => onQuickAdd('tasks') },
-    { label: 'New habit', hint: 'H', run: () => onQuickAdd('habits') },
-    { label: 'Expenses list', hint: '', run: () => navigate('/expenses') },
-    { label: 'Income list', hint: '', run: () => navigate('/incomes') },
-    { label: 'Me & Settings', hint: 'G S', run: () => navigate('/me') },
+    { kind: 'cmd', label: 'Today', hint: 'G T', run: () => navigate('/') },
+    { kind: 'cmd', label: 'Money & Smart Savings', hint: 'G M', run: () => navigate('/money') },
+    { kind: 'cmd', label: 'Plan (Tasks, Goals, Habits)', hint: 'G P', run: () => navigate('/plan') },
+    { kind: 'cmd', label: 'Add expense', hint: 'E', run: () => onQuickAdd('expenses') },
+    { kind: 'cmd', label: 'Add income', hint: 'I', run: () => onQuickAdd('incomes') },
+    { kind: 'cmd', label: 'New task', hint: 'T', run: () => onQuickAdd('tasks') },
+    { kind: 'cmd', label: 'New habit', hint: 'H', run: () => onQuickAdd('habits') },
+    { kind: 'cmd', label: 'Expenses list', hint: '', run: () => navigate('/expenses') },
+    { kind: 'cmd', label: 'Income list', hint: '', run: () => navigate('/incomes') },
+    { kind: 'cmd', label: 'Me & Settings', hint: 'G S', run: () => navigate('/me') },
   ];
-  const filtered = actions.filter((a) => a.label.toLowerCase().includes(q.toLowerCase()));
+
+  const rawQ = q.trim().toLowerCase();
+  const todayIso = localTodayIso();
+  const searchQ = rawQ === 'today' ? todayIso : rawQ;
+
+  const formatDateSearch = (iso) => {
+    if (!iso) return '';
+    try {
+      return `${iso} ${new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`.toLowerCase();
+    } catch {
+      return iso;
+    }
+  };
+
+  const dataResults = searchQ
+    ? [
+        ...exp.map((e) => {
+          const cat = cats.find((c) => c.id === e.categoryId)?.name ?? 'Expense';
+          const d = e.date?.slice(0, 10) ?? '';
+          return {
+            kind: 'Expense',
+            label: e.note || cat,
+            sub: `${cat} · ${d}`,
+            amount: inr(e.amount),
+            hay: `${e.note ?? ''} ${cat} ${formatDateSearch(d)}`.toLowerCase(),
+            run: () => navigate('/expenses'),
+          };
+        }),
+        ...inc.map((i) => {
+          const d = i.date?.slice(0, 10) ?? '';
+          return {
+            kind: 'Income',
+            label: i.note || i.category || 'Income',
+            sub: `${i.category || 'Salary'} · ${d}`,
+            amount: `+${inr(i.amount)}`,
+            hay: `${i.note ?? ''} ${i.category ?? ''} ${formatDateSearch(d)}`.toLowerCase(),
+            run: () => navigate('/incomes'),
+          };
+        }),
+        ...tasks.map((t) => {
+          const d = t.due?.slice(0, 10) ?? '';
+          return {
+            kind: 'Task',
+            label: t.title,
+            sub: d ? `Due ${d} · ${t.priority}` : t.priority,
+            hay: `${t.title ?? ''} ${t.priority ?? ''} ${formatDateSearch(d)}`.toLowerCase(),
+            run: () => navigate('/tasks'),
+          };
+        }),
+        ...goals.map((g) => {
+          const d = g.deadline?.slice(0, 10) ?? '';
+          return {
+            kind: 'Goal',
+            label: g.title,
+            sub: d ? `Deadline ${d} · ${g.progress}%` : `${g.progress}%`,
+            hay: `${g.title ?? ''} ${formatDateSearch(d)}`.toLowerCase(),
+            run: () => navigate('/goals'),
+          };
+        }),
+        ...habits.map((h) => ({
+          kind: 'Habit',
+          label: h.title,
+          sub: `${h.streak ?? 0}-day streak`,
+          hay: (h.title ?? '').toLowerCase(),
+          run: () => navigate('/habits'),
+        })),
+      ].filter((r) => r.hay.includes(searchQ))
+    : [];
+
+  const cmdResults = actions.filter((a) => !searchQ || a.label.toLowerCase().includes(searchQ));
+  const combined = [...dataResults, ...cmdResults];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-[#18202A]/40 p-4 pt-16 backdrop-blur-[2px]" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-[#18202A]/40 p-3 pt-12 backdrop-blur-[2px] sm:p-4 sm:pt-16" onClick={onClose}>
       <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <input
-          value={q}
-          onChange={(e) => { setQ(e.target.value); setIdx(0); }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, filtered.length - 1)); }
-            if (e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(i - 1, 0)); }
-            if (e.key === 'Enter' && filtered[idx]) { filtered[idx].run(); onClose(); }
-          }}
-          placeholder="Type a command or jump to…"
-          className="!rounded-none !border-0 !border-b !border-slate-200 !px-4 !py-3 !ring-0"
-          autoFocus
-        />
-        <ul className="max-h-72 overflow-y-auto p-2">
-          {filtered.length === 0 ? (
-            <li className="px-3 py-4 text-center text-xs text-slate-500">No matching commands</li>
-          ) : filtered.map((a, i) => (
-            <li key={a.label}>
+        <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          >
+            ← Back
+          </button>
+          <input
+            value={q}
+            onChange={(e) => { setQ(e.target.value); setIdx(0); }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, Math.max(0, combined.length - 1))); }
+              if (e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(i - 1, 0)); }
+              if (e.key === 'Enter' && combined[idx]) { combined[idx].run(); onClose(); }
+            }}
+            placeholder="Search name (e.g. studs), date (2026-12-28)…"
+            className="!border-0 !px-1 !py-1.5 !ring-0"
+            autoFocus
+          />
+          {q && (
+            <button type="button" onClick={() => setQ('')} className="shrink-0 text-xs text-slate-400 hover:text-slate-700">
+              Clear
+            </button>
+          )}
+        </div>
+        <ul className="max-h-80 overflow-y-auto p-2">
+          {combined.length === 0 ? (
+            <li className="space-y-3 px-3 py-6 text-center">
+              <p className="text-sm text-slate-500">No results found for “{q}”</p>
+              <button type="button" onClick={() => setQ('')} className="btn-secondary !min-h-[34px] !px-3 !py-1 text-xs">
+                ← Back to all commands
+              </button>
+            </li>
+          ) : combined.map((a, i) => (
+            <li key={`${a.kind}-${a.label}-${a.sub ?? i}`}>
               <button
                 type="button"
                 onClick={() => { a.run(); onClose(); }}
-                className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${
-                  i === idx ? 'bg-[#0E5E5B]/10 font-medium text-[#0E5E5B]' : 'text-slate-700 hover:bg-slate-50'
+                className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${
+                  i === idx ? 'bg-[#0E5E5B]/10 text-[#0E5E5B]' : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <span>{a.label}</span>
-                {a.hint && <span className="font-mono text-[11px] text-slate-400">{a.hint}</span>}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    {a.kind !== 'cmd' && (
+                      <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                        {a.kind}
+                      </span>
+                    )}
+                    <span className="truncate font-medium">{a.label}</span>
+                  </div>
+                  {a.sub && <p className="mt-0.5 truncate text-xs text-slate-500">{a.sub}</p>}
+                </div>
+                {a.amount ? (
+                  <span className="shrink-0 font-mono text-xs font-semibold tabular-nums">{a.amount}</span>
+                ) : a.hint ? (
+                  <span className="shrink-0 font-mono text-[11px] text-slate-400">{a.hint}</span>
+                ) : null}
               </button>
             </li>
           ))}
@@ -1755,4 +1865,38 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')).render(<><Preloader /><App /></>);
+class ErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(err) {
+    console.error('LifeSync UI recovered from error:', err);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[#EEF1F4] p-4">
+          <div className="panel max-w-sm space-y-4 text-center">
+            <h1 className="text-lg font-semibold text-slate-900">Something went wrong</h1>
+            <p className="text-sm text-slate-500">We kept your data safe. Return home or reload the page.</p>
+            <div className="flex justify-center gap-2">
+              <button type="button" onClick={() => { this.setState({ hasError: false }); location.assign('/'); }} className="btn-primary">
+                Go Home
+              </button>
+              <button type="button" onClick={() => location.reload()} className="btn-secondary">
+                Reload
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+createRoot(document.getElementById('root')).render(<ErrorBoundary><Preloader /><App /></ErrorBoundary>);

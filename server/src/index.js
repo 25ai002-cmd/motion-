@@ -269,7 +269,7 @@ app.get('/api/dashboard', async (req, res) => {
     db.habit.findMany({ where: { userId }, orderBy: { title: 'asc' }, select: { id: true, title: true, logs: { where: { date: new Date(todayStr) }, select: { habitId: true } } } }),
     db.monthlyFinancialSummary.findMany({ where: { userId, month: { lt: month } }, orderBy: { month: 'desc' }, take: 6 }),
   ]);
-  const byCategory = spent.map((s) => ({ name: cats.find((c) => c.id === s.categoryId).name, amount: Number(s._sum.amount) })).sort((a, b) => b.amount - a.amount);
+  const byCategory = spent.map((s) => ({ name: cats.find((c) => c.id === s.categoryId)?.name ?? 'Other', amount: Number(s._sum.amount) })).sort((a, b) => b.amount - a.amount);
   const total = byCategory.reduce((n, c) => n + c.amount, 0);
   const last = Number(previous._sum.amount ?? 0);
   const insights = [];
