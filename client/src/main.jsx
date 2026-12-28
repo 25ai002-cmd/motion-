@@ -370,6 +370,8 @@ function getIstParts() {
   return { greeting, monthName, prevMonthShort, dayOfMonth: d, daysInMonth, daysLeft, todayIso };
 }
 
+const INCOME_CATEGORIES = ['Salary', 'Pocket Money', 'Freelance', 'Business', 'Other'];
+
 function QuickEntryModal({ mode, cats, todayIso, onClose, onSave }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -401,11 +403,18 @@ function QuickEntryModal({ mode, cats, todayIso, onClose, onSave }) {
             <span>Amount (₹)</span>
             <input name="amount" type="number" step="0.01" min="0.01" placeholder="0" autoFocus required />
           </label>
-          {isExpense && (
+          {isExpense ? (
             <label className="block space-y-1 text-xs font-medium text-slate-600">
               <span>Category</span>
               <select key={cats.length} name="categoryId" defaultValue={cats[0]?.id ?? ''} required>
                 {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+          ) : (
+            <label className="block space-y-1 text-xs font-medium text-slate-600">
+              <span>Category</span>
+              <select name="category" defaultValue="Salary" required>
+                {INCOME_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </label>
           )}
@@ -429,11 +438,25 @@ function QuickEntryModal({ mode, cats, todayIso, onClose, onSave }) {
   );
 }
 
+const alertStyles = {
+  risk: 'border-rose-500/40 bg-rose-950/40 text-rose-200',
+  critical: 'border-rose-500/40 bg-rose-950/30 text-rose-200',
+  warning: 'border-amber-500/40 bg-amber-950/30 text-amber-200',
+  info: 'border-sky-500/40 bg-sky-950/30 text-sky-200',
+};
+const alertBadges = {
+  risk: 'Savings Risk',
+  critical: '100% Limit',
+  warning: '85% Warning',
+  info: '70% Notice',
+};
+
 function Dashboard() {
   const { data: d, error, run } = useData('/dashboard');
   const cats = useData('/categories').data ?? [];
   const [modal, setModal] = useState(null);
   const [editingBudget, setEditingBudget] = useState(false);
+  const [editingSavings, setEditingSavings] = useState(false);
 
   if (!d) return <Status error={error} />;
 
@@ -450,6 +473,18 @@ function Dashboard() {
   const savingsRate = income > 0 ? Math.round((netSaved / income) * 100) : 0;
   const habitsDone = d.habitsToday?.done ?? 0;
   const habitsTotal = d.habitsToday?.total ?? 0;
+  const sv = d.savings ?? {
+    totalIncome: income,
+    totalExpenses: total,
+    savingsTarget: 0,
+    availableBudget: income,
+    remainingBudget: income - total,
+    projectedSavings: income - total,
+    budgetUsedPct: 0,
+    savingsProgressPct: 0,
+    savingsProtected: true,
+  };
+  const activeAlerts = (d.alerts ?? []).filter((a) => !a.acknowledged || a.severity === 'risk');
 
   return (
     <div className="space-y-6">
@@ -478,6 +513,150 @@ function Dashboard() {
       </div>
 
       <Status data={d} error={error} />
+
+      {activeAlerts.length > 0 && (
+        <div className="space-y-2.5">
+          {activeAlerts.map((a) => (
+            <div key={a.id ?? a.type} role="alert" className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${alertStyles[a.severity] ?? alertStyles.info}`}>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="rounded-md border border-current/30 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider">
+                  {alertBadges[a.severity] ?? 'Alert'}
+                </span>
+                <span className="font-medium">{a.message}</span>
+              </div>
+              {a.id && !a.acknowledged && (
+                <button
+                  type="button"
+                  onClick={() => run(`/alerts/${a.id}/acknowledge`, 'POST')}
+                  className="rounded-lg border border-current/25 px-2.5 py-1 text-xs font-medium opacity-80 transition-opacity hover:opacity-100"
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="panel space-y-5 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+              Smart Savings Threshold · {monthName}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Protected savings are reserved before calculating your available spending budget.
+            </p>
+          </div>
+          {!editingSavings ? (
+            <button
+              type="button"
+              onClick={() => setEditingSavings(true)}
+              className="btn-secondary !px-3 !py-1.5 text-xs"
+            >
+              {sv.savingsTarget > 0 ? 'Edit savings goal' : 'Set savings goal'}
+            </button>
+          ) : (
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const ok = await run('/savings-goal', 'PUT', { targetAmount: e.target.targetAmount.value });
+                if (ok) setEditingSavings(false);
+              }}
+            >
+              <input
+                name="targetAmount"
+                type="number"
+                step="0.01"
+                min="0"
+                defaultValue={sv.savingsTarget ? sv.savingsTarget / 100 : ''}
+                placeholder="Target (₹)"
+                className="!w-32 !px-2.5 !py-1.5 text-xs"
+                autoFocus
+                required
+              />
+              <button type="submit" className="btn-accent !px-3 !py-1.5 text-xs">Save</button>
+              <button type="button" onClick={() => setEditingSavings(false)} className="btn-ghost !px-2.5 !py-1.5 text-xs">Cancel</button>
+            </form>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="rounded-xl border border-slate-200/70 p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Monthly income</p>
+            <p className="mt-1.5 text-lg font-bold tabular-nums text-[#56c98e]">{inr(sv.totalIncome)}</p>
+          </div>
+          <div className="rounded-xl border border-slate-200/70 p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Total expenses</p>
+            <p className="mt-1.5 text-lg font-bold tabular-nums text-slate-900">{inr(sv.totalExpenses)}</p>
+          </div>
+          <div className="rounded-xl border border-slate-200/70 p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Protected savings</p>
+            <p className="mt-1.5 text-lg font-bold tabular-nums text-[#f0be4a]">{inr(sv.savingsTarget)}</p>
+          </div>
+          <div className="rounded-xl border border-slate-200/70 p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Projected savings</p>
+            <p className={`mt-1.5 text-lg font-bold tabular-nums ${sv.savingsProtected ? 'text-[#56c98e]' : 'text-rose-600'}`}>
+              {sv.projectedSavings < 0 ? '−' : ''}{inr(Math.abs(sv.projectedSavings))}
+            </p>
+          </div>
+          <div className="col-span-2 rounded-xl border border-slate-200/70 p-3.5 sm:col-span-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Remaining budget</p>
+            <p className={`mt-1.5 text-lg font-bold tabular-nums ${sv.remainingBudget >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
+              {sv.remainingBudget < 0 ? '−' : ''}{inr(Math.abs(sv.remainingBudget))}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-slate-600">Savings progress</span>
+              <span className={`font-semibold tabular-nums ${sv.savingsProtected ? 'text-[#56c98e]' : 'text-rose-600'}`}>
+                {sv.savingsProgressPct}% of {inr(sv.savingsTarget)} goal
+              </span>
+            </div>
+            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#242429]">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ease-out ${sv.savingsProtected ? 'bg-[#56c98e]' : 'bg-rose-600'}`}
+                style={{ width: `${Math.min(Math.max(sv.savingsProgressPct, 0), 100)}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              {sv.savingsTarget <= 0
+                ? 'Set a monthly savings target to protect your savings.'
+                : sv.savingsProtected
+                  ? `Protected: Projected savings meet your ${inr(sv.savingsTarget)} target.`
+                  : `At risk: ${inr(sv.savingsTarget - sv.projectedSavings)} below your protected target.`}
+            </p>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-slate-600">Expense threshold ({inr(Math.max(0, sv.availableBudget))} available)</span>
+              <span className={`font-semibold tabular-nums ${
+                sv.budgetUsedPct >= 100 ? 'text-rose-600' : sv.budgetUsedPct >= 85 ? 'text-amber-600' : sv.budgetUsedPct >= 70 ? 'text-[#f0be4a]' : 'text-[#56c98e]'
+              }`}>
+                {sv.budgetUsedPct}% used
+              </span>
+            </div>
+            <div className="relative mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#242429]">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ease-out ${
+                  sv.budgetUsedPct >= 100 ? 'bg-rose-600' : sv.budgetUsedPct >= 85 ? 'bg-amber-600' : sv.budgetUsedPct >= 70 ? 'bg-[#f0be4a]' : 'bg-[#56c98e]'
+                }`}
+                style={{ width: `${Math.min(Math.max(sv.budgetUsedPct, 0), 100)}%` }}
+              />
+              <span className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-slate-400/50" style={{ left: '70%' }} title="70% Info threshold" />
+              <span className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-amber-400/70" style={{ left: '85%' }} title="85% Warning threshold" />
+            </div>
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              Alerts trigger at 70% (Info), 85% (Warning), and 100% (Critical) of available spending budget.
+            </p>
+          </div>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="panel flex flex-col justify-between p-6 lg:col-span-7">
@@ -672,6 +851,45 @@ function Dashboard() {
         </div>
       )}
 
+      {d.monthlyHistory?.length > 0 && (
+        <div className="panel space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Previous monthly reports</h2>
+            <p className="text-xs text-slate-500">Preserved financial summaries across monthly resets.</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200/80 text-[11px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="py-2 pr-4 font-semibold">Month</th>
+                  <th className="py-2 pr-4 font-semibold">Income</th>
+                  <th className="py-2 pr-4 font-semibold">Expenses</th>
+                  <th className="py-2 pr-4 font-semibold">Savings Goal</th>
+                  <th className="py-2 font-semibold">Net Saved</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/50 tabular-nums">
+                {d.monthlyHistory.map((h) => {
+                  const saved = Number(h.projectedSavings);
+                  const goalMet = Number(h.savingsTarget) > 0 && saved >= Number(h.savingsTarget);
+                  return (
+                    <tr key={h.id}>
+                      <td className="py-2.5 pr-4 font-medium text-slate-900">{h.month}</td>
+                      <td className="py-2.5 pr-4 text-[#56c98e]">{inr(h.totalIncome)}</td>
+                      <td className="py-2.5 pr-4 text-slate-700">{inr(h.totalExpenses)}</td>
+                      <td className="py-2.5 pr-4 text-[#f0be4a]">{inr(h.savingsTarget)}</td>
+                      <td className={`py-2.5 font-semibold ${saved >= 0 ? (goalMet ? 'text-[#56c98e]' : 'text-slate-900') : 'text-rose-600'}`}>
+                        {saved < 0 ? '−' : ''}{inr(Math.abs(saved))}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {modal && (
         <QuickEntryModal
           mode={modal}
@@ -688,7 +906,7 @@ function Dashboard() {
 const money = [['amount', 'number'], ['date', 'date'], ['note', 'text']];
 const pages = {
   expenses: [...money, ['categoryId', 'category']],
-  incomes: money,
+  incomes: [['amount', 'number'], ['category', 'incomeCategory'], ['date', 'date'], ['note', 'text']],
   tasks: [['title', 'text'], ['due', 'date'], ['priority', 'priority']],
   goals: [['title', 'text'], ['progress', 'number'], ['deadline', 'date']],
   habits: [['title', 'text']],
@@ -698,6 +916,7 @@ const labels = {
   date: 'Date',
   note: 'Note',
   categoryId: 'Category',
+  category: 'Category',
   title: 'Title',
   due: 'Due date',
   priority: 'Priority',
@@ -730,7 +949,13 @@ function List({ name }) {
     }
   }
 
-  const options = (type) => (type === 'category' ? cats.map((c) => [c.id, c.name]) : ['medium', 'high', 'low'].map((p) => [p, p]));
+  const options = (type) => (
+    type === 'category'
+      ? cats.map((c) => [c.id, c.name])
+      : type === 'incomeCategory'
+        ? INCOME_CATEGORIES.map((c) => [c, c])
+        : ['medium', 'high', 'low'].map((p) => [p, p])
+  );
 
   return (
     <div className="space-y-6">
@@ -747,8 +972,8 @@ function List({ name }) {
           {pages[name].map(([k, type]) => (
             <label key={k} className="block space-y-1 text-xs font-medium text-slate-600">
               <span>{labels[k]}</span>
-              {['category', 'priority'].includes(type) ? (
-                <select name={k} defaultValue={edit?.[k]}>
+              {['category', 'incomeCategory', 'priority'].includes(type) ? (
+                <select name={k} defaultValue={edit?.[k] ?? (type === 'incomeCategory' ? 'Salary' : undefined)}>
                   {options(type).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                 </select>
               ) : (
@@ -779,7 +1004,7 @@ function List({ name }) {
             <ul className="divide-y divide-slate-100">
               {data.map((r) => {
                 const dateStr = value(r, 'date') || value(r, 'due') || value(r, 'deadline');
-                const catName = cats.find((c) => c.id === r.categoryId)?.name;
+                const catName = cats.find((c) => c.id === r.categoryId)?.name ?? (name === 'incomes' ? r.category : null);
                 return (
                   <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-slate-50/70">
                     <div className="min-w-0 flex-1 space-y-1">

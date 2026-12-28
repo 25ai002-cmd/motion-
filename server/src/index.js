@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { PrismaClient } from '@prisma/client';
-import { today, monthRange, streak } from './lib.js';
+import { today, monthRange, streak, INCOME_CATEGORIES, computeFinancialMetrics, evaluateSmartAlerts } from './lib.js';
 
 export function createApp() {
 const { JWT_SECRET, FRONTEND_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
@@ -87,13 +87,77 @@ const title = z.string().trim().min(1).max(120);
 const date = z.string().date().transform((d) => new Date(d));
 const amount = z.coerce.number().positive().max(1e9).transform((r) => BigInt(Math.round(r * 100))).refine((p) => p > 0n, 'Amount too small');
 const note = z.string().max(200).default('');
+const targetAmountSchema = z.coerce.number().min(0).max(1e9).transform((r) => BigInt(Math.round(r * 100)));
 const resources = {
   expenses: [db.expense, z.object({ amount, date, note, categoryId: z.string().uuid() }), { date: 'desc' }],
-  incomes: [db.income, z.object({ amount, date, note }), { date: 'desc' }],
+  incomes: [db.income, z.object({ amount, category: z.enum(INCOME_CATEGORIES).default('Salary'), date, note }), { date: 'desc' }],
   tasks: [db.task, z.object({ title, due: date.nullish(), priority: z.enum(['low', 'medium', 'high']).default('medium'), done: z.boolean().default(false) }), [{ done: 'asc' }, { due: 'asc' }]],
   goals: [db.goal, z.object({ title, progress: z.coerce.number().int().min(0).max(100).default(0), deadline: date.nullish() }), { title: 'asc' }],
   habits: [db.habit, z.object({ title }), { title: 'asc' }],
 };
+async function syncMonthlyPeriod(userId, month, currentMonth = today().slice(0, 7)) {
+  let goal = await db.savingsGoal.findUnique({ where: { userId_month: { userId, month } } });
+  if (!goal && month === currentMonth) {
+    const prevGoal = await db.savingsGoal.findFirst({
+      where: { userId, month: { lt: month } },
+      orderBy: { month: 'desc' },
+    });
+    if (prevGoal) {
+      goal = await db.savingsGoal.create({
+        data: { userId, month, targetAmount: prevGoal.targetAmount },
+      });
+    }
+  }
+  const range = monthRange(month);
+  const [incomeAgg, expenseAgg] = await Promise.all([
+    db.income.aggregate({ where: { userId, date: range }, _sum: { amount: true } }),
+    db.expense.aggregate({ where: { userId, date: range }, _sum: { amount: true } }),
+  ]);
+  const totalIncome = incomeAgg._sum.amount ?? 0n;
+  const totalExpenses = expenseAgg._sum.amount ?? 0n;
+  const savingsTarget = goal?.targetAmount ?? 0n;
+  const metrics = computeFinancialMetrics({ totalIncome, totalExpenses, savingsTarget });
+
+  await db.monthlyFinancialSummary.upsert({
+    where: { userId_month: { userId, month } },
+    create: {
+      userId,
+      month,
+      totalIncome,
+      totalExpenses,
+      savingsTarget,
+      availableBudget: BigInt(metrics.availableBudget),
+      remainingBudget: BigInt(metrics.remainingBudget),
+      projectedSavings: BigInt(metrics.projectedSavings),
+    },
+    update: {
+      totalIncome,
+      totalExpenses,
+      savingsTarget,
+      availableBudget: BigInt(metrics.availableBudget),
+      remainingBudget: BigInt(metrics.remainingBudget),
+      projectedSavings: BigInt(metrics.projectedSavings),
+    },
+  });
+
+  const activeAlerts = evaluateSmartAlerts({ totalIncome, totalExpenses, savingsTarget });
+  const activeTypes = activeAlerts.map((a) => a.type);
+  await db.financialAlert.deleteMany({
+    where: { userId, month, ...(activeTypes.length ? { type: { notIn: activeTypes } } : {}) },
+  });
+  for (const a of activeAlerts) {
+    await db.financialAlert.upsert({
+      where: { userId_month_type: { userId, month, type: a.type } },
+      create: { userId, month, type: a.type, severity: a.severity, message: a.message },
+      update: { severity: a.severity, message: a.message },
+    });
+  }
+  const alerts = await db.financialAlert.findMany({
+    where: { userId, month },
+    orderBy: [{ createdAt: 'asc' }],
+  });
+  return { metrics, alerts };
+}
 async function checkCategory(data, userId) {
   if (data.categoryId && !(await db.category.findFirst({ where: { id: data.categoryId, userId } }))) throw fail(400, 'Unknown category');
 }
@@ -107,18 +171,37 @@ for (const [name, [model, schema, orderBy]] of Object.entries(resources)) {
   app.post(`/api/${name}`, async (req, res) => {
     const data = schema.parse(req.body);
     await checkCategory(data, req.userId);
-    res.status(201).json(await model.create({ data: { ...data, userId: req.userId } }));
+    const created = await model.create({ data: { ...data, userId: req.userId } });
+    if (name === 'expenses' || name === 'incomes') {
+      await syncMonthlyPeriod(req.userId, data.date.toISOString().slice(0, 7));
+    }
+    res.status(201).json(created);
   });
   app.put(`/api/${name}/:id`, async (req, res) => {
     const data = schema.parse(req.body);
     await checkCategory(data, req.userId);
+    const prev = (name === 'expenses' || name === 'incomes')
+      ? await model.findFirst({ where: { id: req.params.id, userId: req.userId }, select: { date: true } })
+      : null;
     const { count } = await model.updateMany({ where: { id: req.params.id, userId: req.userId }, data });
     if (!count) throw fail(404, 'Not found');
+    if (name === 'expenses' || name === 'incomes') {
+      const nextMonth = data.date.toISOString().slice(0, 7);
+      const prevMonth = prev?.date?.toISOString().slice(0, 7);
+      if (prevMonth && prevMonth !== nextMonth) await syncMonthlyPeriod(req.userId, prevMonth);
+      await syncMonthlyPeriod(req.userId, nextMonth);
+    }
     res.json({ ok: true });
   });
   app.delete(`/api/${name}/:id`, async (req, res) => {
+    const prev = (name === 'expenses' || name === 'incomes')
+      ? await model.findFirst({ where: { id: req.params.id, userId: req.userId }, select: { date: true } })
+      : null;
     const { count } = await model.deleteMany({ where: { id: req.params.id, userId: req.userId } });
     if (!count) throw fail(404, 'Not found');
+    if ((name === 'expenses' || name === 'incomes') && prev?.date) {
+      await syncMonthlyPeriod(req.userId, prev.date.toISOString().slice(0, 7));
+    }
     res.json({ ok: true });
   });
 }
@@ -135,6 +218,33 @@ app.put('/api/budget', async (req, res) => {
   await db.budget.upsert({ where: { userId_month: data }, create: { ...data, amount: value }, update: { amount: value } });
   res.json({ ok: true });
 });
+app.put('/api/savings-goal', async (req, res) => {
+  const month = today().slice(0, 7);
+  const targetAmount = targetAmountSchema.parse(req.body.targetAmount);
+  await db.savingsGoal.upsert({
+    where: { userId_month: { userId: req.userId, month } },
+    create: { userId: req.userId, month, targetAmount },
+    update: { targetAmount },
+  });
+  const { metrics, alerts } = await syncMonthlyPeriod(req.userId, month, month);
+  res.json({ ok: true, month, savings: metrics, alerts });
+});
+app.get('/api/savings', async (req, res) => {
+  const month = today().slice(0, 7);
+  const [{ metrics, alerts }, history] = await Promise.all([
+    syncMonthlyPeriod(req.userId, month, month),
+    db.monthlyFinancialSummary.findMany({ where: { userId: req.userId }, orderBy: { month: 'desc' }, take: 12 }),
+  ]);
+  res.json({ month, savings: metrics, alerts, history });
+});
+app.post('/api/alerts/:id/acknowledge', async (req, res) => {
+  const { count } = await db.financialAlert.updateMany({
+    where: { id: req.params.id, userId: req.userId },
+    data: { acknowledged: true },
+  });
+  if (!count) throw fail(404, 'Not found');
+  res.json({ ok: true });
+});
 app.get('/api/me', async (req, res) => {
   const user = await db.user.findUnique({ where: { id: req.userId }, select: { name: true, email: true } });
   res.json(user ?? { name: '', email: '' });
@@ -142,7 +252,8 @@ app.get('/api/me', async (req, res) => {
 app.get('/api/dashboard', async (req, res) => {
   const userId = req.userId, todayStr = today(), month = todayStr.slice(0, 7), range = monthRange(month);
   const prevMonth = new Date(range.gte.getTime() - 1).toISOString().slice(0, 7);
-  const [user, spent, previous, income, budget, todays, cats, habits] = await Promise.all([
+  const [{ metrics: savings, alerts }, user, spent, previous, income, budget, todays, cats, habits, monthlyHistory] = await Promise.all([
+    syncMonthlyPeriod(userId, month, month),
     db.user.findUnique({ where: { id: userId }, select: { name: true } }),
     db.expense.groupBy({ by: ['categoryId'], where: { userId, date: range }, _sum: { amount: true } }),
     db.expense.aggregate({ where: { userId, date: monthRange(prevMonth) }, _sum: { amount: true } }),
@@ -151,6 +262,7 @@ app.get('/api/dashboard', async (req, res) => {
     db.expense.aggregate({ where: { userId, date: new Date(todayStr) }, _sum: { amount: true } }),
     db.category.findMany({ where: { userId } }),
     db.habit.findMany({ where: { userId }, select: { id: true, logs: { where: { date: new Date(todayStr) }, select: { habitId: true } } } }),
+    db.monthlyFinancialSummary.findMany({ where: { userId, month: { lt: month } }, orderBy: { month: 'desc' }, take: 6 }),
   ]);
   const byCategory = spent.map((s) => ({ name: cats.find((c) => c.id === s.categoryId).name, amount: Number(s._sum.amount) })).sort((a, b) => b.amount - a.amount);
   const total = byCategory.reduce((n, c) => n + c.amount, 0);
@@ -160,7 +272,7 @@ app.get('/api/dashboard', async (req, res) => {
   if (last && total > last) insights.push('You have already spent more than in all of last month.');
   if (budget && total > Number(budget.amount) * 0.8) insights.push('You have used over 80% of this month’s budget.');
   const habitsToday = { done: habits.filter((h) => h.logs.length > 0).length, total: habits.length };
-  res.json({ userName: user?.name ?? '', total, today: todays._sum.amount ?? 0, income: income._sum.amount ?? 0, budget: budget?.amount ?? null, dailyAverage: total / Number(todayStr.slice(8)), lastMonth: last, byCategory, insights, habitsToday });
+  res.json({ userName: user?.name ?? '', total, today: todays._sum.amount ?? 0, income: income._sum.amount ?? 0, budget: budget?.amount ?? null, dailyAverage: total / Number(todayStr.slice(8)), lastMonth: last, byCategory, insights, habitsToday, savings, alerts, monthlyHistory });
 });
 app.get('/api/calendar', async (req, res) => {
   const period = z.enum(['week', 'month', 'year']).default('month').parse(req.query.period);

@@ -2,89 +2,167 @@ generator client {
   provider      = "prisma-client-js"
   binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
 model User {
-  id String @id @default(uuid())
-  email String @unique
-  name String
-  passwordHash String?
-  categories Category[]
-  expenses Expense[]
-  incomes Income[]
-  budgets Budget[]
-  tasks Task[]
-  goals Goal[]
-  habits Habit[]
+  id               String                    @id @default(uuid())
+  email            String                    @unique
+  name             String
+  passwordHash     String?
+  categories       Category[]
+  expenses         Expense[]
+  incomes          Income[]
+  budgets          Budget[]
+  savingsGoals     SavingsGoal[]
+  financialAlerts  FinancialAlert[]
+  monthlySummaries MonthlyFinancialSummary[]
+  tasks            Task[]
+  goals            Goal[]
+  habits           Habit[]
 }
+
 model Category {
-  id String @id @default(uuid())
-  userId String
-  name String
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id       String    @id @default(uuid())
+  userId   String
+  name     String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expenses Expense[]
+
   @@unique([userId, name])
 }
+
 model Expense {
-  id String @id @default(uuid())
-  userId String
+  id         String   @id @default(uuid())
+  userId     String
   categoryId String
-  amount BigInt
-  date DateTime @db.Date
-  note String @default("")
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  amount     BigInt
+  date       DateTime @db.Date
+  note       String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
   @@index([userId, date])
+  @@map("expenses")
 }
+
 model Income {
-  id String @id @default(uuid())
-  userId String
-  amount BigInt
-  date DateTime @db.Date
-  note String @default("")
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String   @id @default(uuid())
+  userId    String
+  amount    BigInt
+  category  String   @default("Salary")
+  date      DateTime @db.Date
+  note      String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, date])
+  @@map("monthly_income")
 }
+
 model Budget {
-  id String @id @default(uuid())
+  id     String @id @default(uuid())
   userId String
-  month String
+  month  String
   amount BigInt
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([userId, month])
 }
+
+model SavingsGoal {
+  id           String   @id @default(uuid())
+  userId       String
+  month        String
+  targetAmount BigInt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, month])
+  @@index([userId, month])
+  @@map("savings_goals")
+}
+
+model FinancialAlert {
+  id           String   @id @default(uuid())
+  userId       String
+  month        String
+  type         String
+  severity     String
+  message      String
+  acknowledged Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, month, type])
+  @@index([userId, month])
+  @@map("financial_alerts")
+}
+
+model MonthlyFinancialSummary {
+  id               String   @id @default(uuid())
+  userId           String
+  month            String
+  totalIncome      BigInt   @default(0)
+  totalExpenses    BigInt   @default(0)
+  savingsTarget    BigInt   @default(0)
+  availableBudget  BigInt   @default(0)
+  remainingBudget  BigInt   @default(0)
+  projectedSavings BigInt   @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, month])
+  @@index([userId, month])
+  @@map("monthly_financial_summary")
+}
+
 model Task {
-  id String @id @default(uuid())
-  userId String
-  title String
-  due DateTime? @db.Date
-  priority String @default("medium")
-  done Boolean @default(false)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id       String    @id @default(uuid())
+  userId   String
+  title    String
+  due      DateTime? @db.Date
+  priority String    @default("medium")
+  done     Boolean   @default(false)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
 }
+
 model Goal {
-  id String @id @default(uuid())
-  userId String
-  title String
-  progress Int @default(0)
+  id       String    @id @default(uuid())
+  userId   String
+  title    String
+  progress Int       @default(0)
   deadline DateTime? @db.Date
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
 }
+
 model Habit {
-  id String @id @default(uuid())
+  id     String     @id @default(uuid())
   userId String
-  title String
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  logs HabitLog[]
+  title  String
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs   HabitLog[]
+
   @@index([userId])
 }
+
 model HabitLog {
   habitId String
-  date DateTime @db.Date
-  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  date    DateTime @db.Date
+  habit   Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
   @@id([habitId, date])
 }
