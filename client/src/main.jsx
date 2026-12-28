@@ -5,7 +5,7 @@ import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContai
 import './style.css';
 import { CountUp, InView, Ring, Preloader, useLenis, useReveal, useMagnetic, useHero, reduced } from './motion.jsx';
 
-const API = import.meta.env.VITE_API_URL || '';
+const API = import.meta.env.VITE_API_URL || (location.hostname.endsWith('onrender.com') ? 'https://lifesync-api-8rde.onrender.com' : '');
 const inr = (p) => {
   const n = Number(p) / 100;
   const hasFraction = Math.round(Number(p)) % 100 !== 0;
