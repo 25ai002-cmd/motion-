@@ -457,6 +457,7 @@ function Dashboard() {
   const [modal, setModal] = useState(null);
   const [editingBudget, setEditingBudget] = useState(false);
   const [editingSavings, setEditingSavings] = useState(false);
+  const [justDoneId, setJustDoneId] = useState(null);
 
   if (!d) return <Status error={error} />;
 
@@ -502,11 +503,11 @@ function Dashboard() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <button type="button" className="btn-secondary" onClick={() => setModal('incomes')}>
+        <div className="flex w-full items-center gap-2.5 sm:w-auto">
+          <button type="button" className="btn-secondary min-h-[44px] flex-1 touch-manipulation sm:min-h-0 sm:flex-initial" onClick={() => setModal('incomes')}>
             + Income
           </button>
-          <button type="button" className="btn-accent" onClick={() => setModal('expenses')}>
+          <button type="button" className="btn-accent min-h-[44px] flex-1 touch-manipulation sm:min-h-0 sm:flex-initial" onClick={() => setModal('expenses')}>
             + Add expense
           </button>
         </div>
@@ -808,24 +809,46 @@ function Dashboard() {
                 Manage ›
               </NavLink>
             </div>
+            {habitsTotal > 0 && (
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#242429]">
+                <div
+                  className="h-full rounded-full bg-[#56c98e] transition-all duration-500 ease-out"
+                  style={{ width: `${Math.round((habitsDone / habitsTotal) * 100)}%` }}
+                />
+              </div>
+            )}
             {(d.habitsToday?.items?.length ?? 0) > 0 ? (
-              <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+              <div className="max-h-60 space-y-2 overflow-y-auto pr-1 sm:max-h-44 sm:space-y-1.5">
                 {d.habitsToday.items.map((h) => (
                   <button
                     key={h.id}
                     type="button"
-                    onClick={() => run(`/habits/${h.id}/log`, h.done ? 'DELETE' : 'POST')}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                    onClick={async () => {
+                      const markingDone = !h.done;
+                      if (markingDone) {
+                        setJustDoneId(h.id);
+                        setTimeout(() => setJustDoneId((id) => (id === h.id ? null : id)), 700);
+                      }
+                      await run(`/habits/${h.id}/log`, h.done ? 'DELETE' : 'POST');
+                    }}
+                    className={`flex min-h-[44px] w-full touch-manipulation items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-all duration-300 active:scale-[0.98] sm:min-h-0 sm:rounded-lg sm:px-3 sm:py-2 sm:text-xs ${
                       h.done
                         ? 'border-emerald-500/30 bg-emerald-500/10 text-[#56c98e]'
                         : 'border-slate-200/70 text-slate-700 hover:border-slate-300'
-                    }`}
+                    } ${justDoneId === h.id ? 'habit-burst' : ''}`}
                   >
-                    <span className={`truncate font-medium ${h.done ? 'line-through opacity-80' : ''}`}>{h.title}</span>
-                    <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                    <span className={`truncate font-medium transition-opacity duration-300 ${h.done ? 'done-title opacity-85' : ''}`}>{h.title}</span>
+                    <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors duration-300 sm:rounded-md sm:px-2 sm:py-0.5 sm:text-[11px] ${
                       h.done ? 'bg-emerald-500/20 text-[#56c98e]' : 'bg-slate-100 text-slate-600'
                     }`}>
-                      {h.done ? '✓ Done' : 'Mark done'}
+                      {h.done ? (
+                        <>
+                          <svg className="habit-check h-3.5 w-3.5 sm:h-3 sm:w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+                          </svg>
+                          Done
+                        </>
+                      ) : 'Mark done'}
                     </span>
                   </button>
                 ))}
