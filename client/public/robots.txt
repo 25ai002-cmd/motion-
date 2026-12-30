@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /money
+Disallow: /plan
+Disallow: /me
+Disallow: /settings
+
+Sitemap: https://lifesync-web-nrag.onrender.com/sitemap.xml
